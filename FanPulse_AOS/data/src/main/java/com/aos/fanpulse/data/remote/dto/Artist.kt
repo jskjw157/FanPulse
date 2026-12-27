@@ -25,7 +25,7 @@ data class ArtistDetail(
     val description: String?,       // 상세 설명 추가
     val profileImageUrl: String?,
     val isGroup: Boolean,
-    val members: List<String>,      // 멤버 리스트 (String 리스트)
+    val members: List<String?>?,      // 멤버 리스트 (String 리스트)
     val active: Boolean,            // 활성 상태 여부
     val debutDate: String?,         // "2026-04-01" 형태의 날짜
     val createdAt: String?          // "2026-04-01T05:08..." 형태의 ISO 8601 일시

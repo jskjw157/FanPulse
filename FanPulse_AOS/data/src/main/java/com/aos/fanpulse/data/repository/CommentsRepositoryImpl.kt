@@ -7,9 +7,9 @@ import com.aos.fanpulse.domain.model.CommentListResponse
 import com.aos.fanpulse.domain.model.CommentRequest
 import com.aos.fanpulse.data.remote.apiservice.CommentsApiService
 import com.aos.fanpulse.domain.repository.CommentsRepository
-import com.google.protobuf.LazyStringArrayList.emptyList
+import com.aos.fanpulse.domain.repository.CommentsUnavailableException
+import retrofit2.HttpException
 import javax.inject.Inject
-import kotlin.collections.emptyList
 
 class CommentsRepositoryImpl @Inject constructor(
     private val apiService: CommentsApiService
@@ -32,12 +32,10 @@ class CommentsRepositoryImpl @Inject constructor(
         )
 
         if (response.isSuccessful) {
-            val body = response.body()
-            return (body?.toDomain()
-                ?: emptyList()
-                    ) as CommentListResponse
+            return response.body()?.toDomain() ?: error("댓글 목록 응답이 비어 있습니다.")
         } else {
-            throw Exception("Network Error: ${response.code()}")
+            if (response.code() == 404) throw CommentsUnavailableException()
+            throw HttpException(response)
         }
     }
 
@@ -53,7 +51,8 @@ class CommentsRepositoryImpl @Inject constructor(
         if (response.isSuccessful) {
             return response.body()?.toDomain() ?: throw Exception("Comment Creation Failed")
         } else {
-            throw Exception("Network Error: ${response.code()}")
+            if (response.code() == 404) throw CommentsUnavailableException()
+            throw HttpException(response)
         }
     }
 }

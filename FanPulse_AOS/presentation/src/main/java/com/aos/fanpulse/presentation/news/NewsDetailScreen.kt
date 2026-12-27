@@ -1,5 +1,7 @@
 package com.aos.fanpulse.presentation.news
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,18 +10,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Person
@@ -27,12 +27,8 @@ import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,8 +48,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import coil.compose.AsyncImage
 import com.aos.fanpulse.domain.model.Comment
 import com.aos.fanpulse.presentation.R
+import com.aos.fanpulse.presentation.artist.formatPublishedAt
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
 import com.aos.fanpulse.presentation.common.MessageInputBar
+import com.aos.fanpulse.presentation.common.ScreenPadding
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
@@ -62,7 +60,6 @@ fun NewsDetailScreen(
     viewModel: NewsDetailViewModel = hiltViewModel(),
     newsId: String = "",
     onBackClick: () -> Unit = {},
-    //  TODO 공유 기능
 ) {
 
     val state by viewModel.collectAsState()
@@ -80,42 +77,56 @@ fun NewsDetailScreen(
         }
     }
 
-    if (state.isLoading){
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
-        }
-    } else {
-        Column(
-            modifier = Modifier.fillMaxSize()
-        ) {
-
+    val shareLabel = uiText("뉴스 공유", "Share news")
+    val source = state.newsDetail?.sourceUrl?.takeIf {
+        it.startsWith("https://") || it.startsWith("http://")
+    }
+    Column(Modifier.fillMaxSize()) {
+        CommonTopAppBar(
+            isActiveLeftBack = true, onLeftBack = onBackClick,
+            isActiveCenterTextTitle = true, centerTextTitle = uiText("뉴스 상세", "Article"),
+            isActiveRightShare = source != null && !state.isLoading,
+            onRightShare = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, source)
+                }
+                context.startActivity(Intent.createChooser(send, shareLabel))
+            }
+        )
+        if (state.isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
             Scaffold(
-                topBar = {
-                    CommonTopAppBar(
-                        isActiveLeftBack = true,
-                        onLeftBack = { onBackClick() },
-                        isActiveCenterTextTitle = true,
-                        centerTextTitle = "뉴스 상세",
-                        isActiveRightShare = true,
-                        onRightShare = {  },
-                        isActiveRightBookmark = true,
-                        onRightBookmark = {  }
-                    )
-                },
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    MessageInputBar(
-                        text = state.commentInput,
-                        onTextChange = { viewModel.updateCommentInput(it) },
-                        onSendClick = { viewModel.submitComment(newsId) }
-                    )
+                    if (state.newsDetail != null && !state.isLoadingComments && !state.commentsUnavailable) {
+                        MessageInputBar(
+                            text = state.commentInput,
+                            onTextChange = { viewModel.updateCommentInput(it) },
+                            onSendClick = { viewModel.submitComment(newsId) }
+                        )
+                    }
                 }
             ){ paddingValues ->
+                val errorMessage = state.errorMessage
+                if (errorMessage != null) {
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(paddingValues),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(errorMessage)
+                    }
+                    return@Scaffold
+                }
 
                 LazyColumn(
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxSize()
                         .padding(paddingValues)
-                        .background(Color.White)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                 ) {
                     item {
                         if (state.newsDetail?.thumbnailUrl != null) {
@@ -147,15 +158,15 @@ fun NewsDetailScreen(
                             Icon(
                                 painter = painterResource(id = android.R.drawable.ic_menu_recent_history),
                                 contentDescription = null,
-                                tint = Color(0xFFB794F6),
+                                tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             if (state.newsDetail != null){
                                 Text(
-                                    text = state.newsDetail?.publishedAt.toString(),
+                                    text = formatPublishedAt(state.newsDetail?.publishedAt.orEmpty()),
                                     fontSize = 13.sp,
-                                    color = Color(0xFF999999)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -166,24 +177,23 @@ fun NewsDetailScreen(
                             text = state.newsDetail?.title?: "",
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1A1A1A),
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = ScreenPadding)
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(16.dp))
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = ScreenPadding)
                         ) {
                             Text(
                                 text = state.newsDetail?.sourceName?: "",
                                 fontSize = 15.sp,
                                 lineHeight = 24.sp,
-                                color = Color(0xFF333333)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
 
@@ -194,16 +204,25 @@ fun NewsDetailScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
+                                .padding(horizontal = ScreenPadding)
                         ) {
                             Text(
                                 text = state.newsDetail?.content?: "",
                                 fontSize = 15.sp,
                                 lineHeight = 24.sp,
-                                color = Color(0xFF333333)
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-                        Spacer(modifier = Modifier.height(32.dp))
+                        Spacer(modifier = Modifier.height(ScreenPadding))
+                    }
+                    if (state.commentsUnavailable) {
+                        item {
+                            Text(
+                                uiText("이 기사에서는 댓글을 이용할 수 없습니다.", "Comments are unavailable on this article."),
+                                modifier = Modifier.padding(horizontal = ScreenPadding),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     items(state.commentsItem, key = { it.id }) { comment ->
                         CommentItem(
@@ -212,7 +231,7 @@ fun NewsDetailScreen(
                             onReportClick = {/* 신고하기 */}
                         )
                         HorizontalDivider(
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier.padding(horizontal = ScreenPadding),
                             thickness = 0.5.dp,
                             color = Color.LightGray
                         )
@@ -232,7 +251,7 @@ fun CommentItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp, horizontal = 16.dp),
+            .padding(vertical = 12.dp, horizontal = ScreenPadding),
     ) {
         Box(
             modifier = Modifier
@@ -243,7 +262,7 @@ fun CommentItem(
         ) {
             Icon(
                 imageVector = Icons.Default.Person,
-                contentDescription = "프로필 이미지",
+                contentDescription = uiText("프로필 이미지", "Profile picture"),
                 tint = Color.White
             )
         }
@@ -264,7 +283,7 @@ fun CommentItem(
                 Text(
                     text = comment.createdAt,
                     fontSize = 12.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -283,7 +302,7 @@ fun CommentItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "답글달기",
+                    text = uiText("답글달기", "Reply"),
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -293,9 +312,9 @@ fun CommentItem(
                 )
 
                 Text(
-                    text = "신고하기",
+                    text = uiText("신고하기", "Report"),
                     fontSize = 12.sp,
-                    color = Color.Gray,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .clickable { onReportClick(comment.id) }
                         .padding(vertical = 4.dp)

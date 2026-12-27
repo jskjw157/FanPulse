@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 
@@ -32,14 +32,6 @@ object NotificationHelper {
             notificationManager.createNotificationChannel(channel)
         }
 
-        // 2. 알림 권한 체크 (Android 13 이상 필수)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                // 권한이 없다면 알림을 띄우지 않고 종료 (실제 앱에서는 여기서 권한 요청 창을 띄워야 합니다)
-                return
-            }
-        }
-
         // 3. 알림 디자인(UI) 빌드
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info) // 앱의 아이콘으로 교체하세요 (예: R.drawable.ic_notification)
@@ -48,9 +40,16 @@ object NotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true) // 사용자가 알림을 터치하면 자동으로 사라짐
 
-        // 4. 알림 띄우기
-        with(NotificationManagerCompat.from(context)) {
-            notify(NOTIFICATION_ID, builder.build())
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        try {
+            manager.notify(NOTIFICATION_ID, builder.build())
+        } catch (_: SecurityException) {
+            // The user can revoke the permission between the check and the system call.
+            return
         }
     }
 }

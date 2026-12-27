@@ -7,7 +7,6 @@ plugins {
     id("com.google.protobuf") version "0.9.6"
     id("com.google.devtools.ksp")
     id("dagger.hilt.android.plugin")
-    alias(libs.plugins.google.gms.google.services)
     id("androidx.room") version "2.8.4"
 }
 
@@ -27,23 +26,27 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
 
-        val lastFmApiKey = localProperties.getProperty("LASTFM_API_KEY") ?: ""
-        buildConfigField("String", "LASTFM_API_KEY", "\"$lastFmApiKey\"")
-
         val youTubeApiKey = localProperties.getProperty("YOUTUBE_API_KEY") ?: ""
         buildConfigField("String", "YOUTUBE_API_KEY", "\"$youTubeApiKey\"")
+        buildConfigField("String", "YOUTUBE_URL", "\"https://www.googleapis.com/youtube/v3/\"")
+        buildConfigField("String", "USER_DATA_FILE", "\"user_data.pb\"")
+        buildConfigField("String", "EMULATOR_BASE_URL", "\"\"")
     }
 
     buildTypes {
         debug {
-            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8080/api/v1/\"")
-            buildConfigField("String", "LAST_FM_URL","\"https://ws.audioscrobbler.com/2.0/\"")
-            buildConfigField("String", "YOUTUBE_URL","\"https://www.googleapis.com/youtube/v3/\"")
+            // Physical devices use adb reverse. Android Studio emulators can reach the Mac directly.
+            buildConfigField("String", "BASE_URL", "\"http://127.0.0.1:8080/api/v1/\"")
+            buildConfigField("String", "EMULATOR_BASE_URL", "\"http://10.0.2.2:8080/api/v1/\"")
+            buildConfigField("String", "USER_DATA_FILE", "\"user_data_debug.pb\"")
+        }
+        create("staging") {
+            buildConfigField("String", "BASE_URL", "\"https://fanpulse-web.fanpulse-stage.workers.dev/api/v1/\"")
+            // Do not reuse FanPulse API tokens when switching builds on the same device.
+            buildConfigField("String", "USER_DATA_FILE", "\"user_data_staging.pb\"")
         }
         release {
             buildConfigField("String", "BASE_URL", "\"https://api.fanpulse.com/api/v1/\"")
-            buildConfigField("String", "LAST_FM_URL","\"https://ws.audioscrobbler.com/2.0/\"")
-            buildConfigField("String", "YOUTUBE_URL","\"https://www.googleapis.com/youtube/v3/\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -91,7 +94,6 @@ dependencies {
 
     // 네트워크 (Retrofit & OkHttp)
     implementation(libs.okhttp)
-    implementation(libs.okhttp.urlconnection)
     implementation(libs.retrofit)
     implementation(libs.converter.gson)
     implementation(libs.logging.interceptor)

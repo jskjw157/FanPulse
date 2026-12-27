@@ -2,8 +2,10 @@ package com.aos.fanpulse.presentation.search
 
 import androidx.lifecycle.ViewModel
 import com.aos.fanpulse.domain.usecase.SearchAllUseCase
-import com.aos.fanpulse.presentation.BuildConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import org.orbitmvi.orbit.Container
 import org.orbitmvi.orbit.ContainerHost
 import org.orbitmvi.orbit.viewmodel.container
@@ -29,12 +31,6 @@ class SearchViewModel @Inject constructor(
     private fun loadInitialData() = intent {
         reduce {
             state.copy(
-                recentSearchTags = listOf(
-                    RecentSearchTag("BTS"),
-                    RecentSearchTag("BLACKPINK"),
-                    RecentSearchTag("콘서트"),
-                    RecentSearchTag("NewJeans")
-                ),
                 popularSearches = listOf(
                     PopularSearch(1, "BTS 새 앨범"),
                     PopularSearch(2, "BLACKPINK 투어"),
@@ -60,65 +56,62 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    fun getSearchResult(
-        query: String,
-        limit: Int = 10
-    ) = intent {
-        reduce {
-            state.copy(
-                isLoading = true,
-                errorMessage = null
-            )
-        }
+    private var searchJob: Job? = null
 
-        try {
-            val searchResult = runCatching { searchAllUseCase(query = query, limit = limit) }
-//            Log.d("SearchViewModel", "API 호출 결과: ${searchResult.isSuccess}")
-
-            if (searchResult.isSuccess) {
-                val body = searchResult.getOrNull()?.getOrNull()
-
-                reduce {
-                    state.copy(
-                        isLoading = false,
-                        liveItems = body?.live?.items ?: emptyList(),
-                        newsItems = body?.news?.items ?: emptyList(),
-                        totalLiveCount = body?.live?.totalCount ?: 0,
-                        totalNewsCount = body?.news?.totalCount ?: 0
-                    )
-                }
-            } else {
-//                Log.e("SearchViewModel", "검색 API 실패: HTTP ")    //${searchResult.code()}
-                handleErrorState("검색 결과를 불러오지 못했습니다.")   //${searchResult.code()}
+    fun clearSearch() {
+        searchJob?.cancel()
+        intent {
+            reduce {
+                SearchContract.SearchState(
+                    recentSearchTags = state.recentSearchTags,
+                    popularSearches = state.popularSearches
+                )
             }
-        } catch (e: Exception) {
-//            Log.e("SearchViewModel", "검색 중 네트워크 예외 발생", e)
-            handleErrorState("네트워크 연결 상태를 확인해주세요.")
         }
     }
 
-    private fun handleErrorState(message: String) = intent {
-        if (BuildConfig.DEBUG) {
+    fun getSearchResult(query: String) {
+        val trimmedQuery = query.trim()
+        searchJob?.cancel()
+        searchJob = intent {
             reduce {
                 state.copy(
-                    isLoading = false,
-                    errorMessage = "[Debug] $message",
-//                    liveItems = liveItems,
-//                    newsItems = newsItems,
-//                    totalLiveCount = liveItems.size,
-//                    totalNewsCount = newsItems.size
-                )
-            }
-        } else {
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    errorMessage = message,
+                    query = trimmedQuery,
+                    isLoading = true,
+                    errorMessage = null,
                     liveItems = emptyList(),
                     newsItems = emptyList(),
                     totalLiveCount = 0,
                     totalNewsCount = 0
                 )
+            }
+
+            val result = searchAllUseCase(query = trimmedQuery)
+            coroutineContext.ensureActive()
+            result.onSuccess { response ->
+                reduce {
+                    state.copy(
+                        isLoading = false,
+                        liveItems = response.live.items,
+                        newsItems = response.news.items,
+                        totalLiveCount = response.live.totalCount,
+                        totalNewsCount = response.news.totalCount,
+                        recentSearchTags = (
+                            listOf(RecentSearchTag(trimmedQuery)) + state.recentSearchTags
+                        ).distinct().take(10)
+                    )
+                }
+            }.onFailure { error ->
+                reduce {
+                    state.copy(
+                        isLoading = false,
+                        errorMessage = if (trimmedQuery.length < 2) {
+                            error.message
+                        } else {
+                            "검색 결과를 불러오지 못했습니다."
+                        }
+                    )
+                }
             }
         }
     }

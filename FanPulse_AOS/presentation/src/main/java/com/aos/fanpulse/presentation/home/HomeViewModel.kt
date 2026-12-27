@@ -3,15 +3,14 @@ package com.aos.fanpulse.presentation.home
 import androidx.annotation.DrawableRes
 import androidx.lifecycle.ViewModel
 import com.aos.fanpulse.domain.usecase.GetCurrentUserIdUseCase
-import com.aos.fanpulse.domain.usecase.GetKoreaLastFmTopTracksUseCase
+import com.aos.fanpulse.domain.usecase.GetKoreaTopTracksUseCase
 import com.aos.fanpulse.domain.usecase.GetNewsLatestUseCase
 import com.aos.fanpulse.domain.usecase.GetPostsUseCase
 import com.aos.fanpulse.domain.usecase.GetScheduledEventsUseCase
 import com.aos.fanpulse.domain.usecase.GetStreamingEventsUseCase
-import com.aos.fanpulse.presentation.BuildConfig
 import com.aos.fanpulse.presentation.R
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import org.orbitmvi.orbit.Container
 import org.orbitmvi.orbit.ContainerHost
@@ -25,7 +24,7 @@ class HomeViewModel@Inject constructor(
     private val getStreamingEventsUseCase: GetStreamingEventsUseCase,
     private val getNewsLatestUseCase: GetNewsLatestUseCase,
     private val getPostsUseCase: GetPostsUseCase,
-    private val getKoreaLastFmTopTracksUseCase: GetKoreaLastFmTopTracksUseCase,
+    private val getKoreaTopTracksUseCase: GetKoreaTopTracksUseCase,
 ): ContainerHost<HomeContract.HomeState, HomeContract.SideEffect>, ViewModel() {
 
     data class MenuItem(
@@ -40,6 +39,8 @@ class HomeViewModel@Inject constructor(
         MenuItem("news", "뉴스", R.drawable.icon_menu_item_news),
         MenuItem("favorites", "즐겨찾기", R.drawable.icon_menu_item_favorites),
         MenuItem("saved", "저장됨", R.drawable.icon_menu_item_saved),
+        MenuItem("settings", "설정", R.drawable.icon_menu_item_settings),
+        MenuItem("customer_service", "고객센터", R.drawable.icon_menu_item_customer_service),
     )
 
     override val container: Container<HomeContract.HomeState, HomeContract.SideEffect> =
@@ -50,90 +51,65 @@ class HomeViewModel@Inject constructor(
         }
 
     fun getHomeItems() = intent {
-        reduce {
-            state.copy(
-                isLoading = true,
-                errorMessage = null
-            )
-        }
+        if (state.isLoading) return@intent
+        reduce { state.copy(isLoading = true, errorMessage = null, chartUnavailable = false) }
 
-        try {
-            coroutineScope {
-                loadPosts(null)
-                val streamEventsDeferred = async { getStreamingEventsUseCase() }
-                val scheduledEventsDeferred = async { getScheduledEventsUseCase() }
-                val latestNewsDeferred = async { getNewsLatestUseCase(3) }
-                val lastFmTopTrackDeferred = async { getKoreaLastFmTopTracksUseCase(1,5) }
-
-                val streamResult = streamEventsDeferred.await()
-                val scheduledResult = scheduledEventsDeferred.await()
-                val newsResult = latestNewsDeferred.await()
-                val topTrackResult = lastFmTopTrackDeferred.await()
-
-                if (streamResult.isSuccess && scheduledResult.isSuccess && newsResult.isSuccess && topTrackResult.isSuccess) {
-                    reduce {
-                        state.copy(
-                            isLoading = false,
-                            streamingEventItem = streamResult.getOrNull()?.data?.items ?: emptyList(),
-                            scheduledItem = scheduledResult.getOrNull()?.content ?: emptyList(),
-                            newsItem = newsResult.getOrNull()?.data ?: emptyList(),
-                            chartTracks = topTrackResult.getOrNull() ?: emptyList()
-                        )
-                    }
-                } else {
-                    handleErrorState("홈 화면 데이터를 불러오지 못했습니다.")
+        // A slow or unavailable provider must not hold back the other sections.
+        coroutineScope {
+            launch {
+                val news = getNewsLatestUseCase(3).getOrNull()?.data
+                reduce {
+                    state.copy(
+                        newsItem = news ?: state.newsItem,
+                        errorMessage = if (news == null) PARTIAL_ERROR else state.errorMessage
+                    )
                 }
             }
-        } catch (e: Exception) {
-            handleErrorState("네트워크 연결 상태를 확인해주세요.")
+            launch {
+                val streams = getStreamingEventsUseCase().getOrNull()?.data?.items
+                reduce {
+                    state.copy(
+                        streamingEventItem = streams ?: state.streamingEventItem,
+                        errorMessage = if (streams == null) PARTIAL_ERROR else state.errorMessage
+                    )
+                }
+            }
+            launch {
+                val scheduled = getScheduledEventsUseCase().getOrNull()?.content
+                reduce { state.copy(scheduledItem = scheduled ?: state.scheduledItem) }
+            }
+            launch {
+                val chart = getKoreaTopTracksUseCase(limit = 5).getOrNull()
+                reduce {
+                    state.copy(
+                        chartTracks = chart ?: state.chartTracks,
+                        chartUnavailable = chart == null
+                    )
+                }
+            }
+            refreshPosts().join()
         }
+        reduce { state.copy(isLoading = false) }
     }
-    fun loadPosts(artistCategory: String?) = intent {
 
-        val myId = getUserIdUseCase()
-        if (myId == null) {
-            postSideEffect(HomeContract.SideEffect.ShowToast("로그인 정보가 없습니다."))
+    fun refreshPosts() = intent {
+        val uid = getUserIdUseCase()
+        if (uid.isNullOrBlank()) {
+            reduce { state.copy(posts = emptyList()) }
             return@intent
         }
-
-        reduce { state.copy(isLoading = true, errorMessage = null) }
-
-        getPostsUseCase(artistCategory,myId)
-            .onSuccess { posts ->
-                reduce {
-                    state.copy(isLoading = false, posts = posts)
-                }
-            }
-            .onFailure { exception ->
-                reduce {
-                    state.copy(isLoading = false, errorMessage = exception.toString())
-                }
-                postSideEffect(
-                    HomeContract.SideEffect.ShowToast(
-                        message = exception.message ?: "게시글을 불러오는 데 실패했습니다."
-                    )
-                )
-            }
-    }
-    private fun handleErrorState(message: String) = intent {
-        if (BuildConfig.DEBUG) {
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    errorMessage = "[Debug] $message",
-                )
-            }
-        } else {
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    errorMessage = message,
-                    streamingEventItem = emptyList(),
-                    scheduledItem = emptyList(),
-                    newsItem = emptyList()
-                )
-            }
+        val posts = getPostsUseCase(null, uid).getOrNull()
+        if (uid != getUserIdUseCase()) return@intent
+        reduce {
+            state.copy(
+                posts = posts ?: state.posts,
+                errorMessage = if (posts == null) PARTIAL_ERROR else state.errorMessage
+            )
         }
+    }
+
+    private companion object {
+        const val PARTIAL_ERROR = "일부 소식을 불러오지 못했습니다. 아래로 당겨 다시 시도해 주세요."
     }
 
     /**

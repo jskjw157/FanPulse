@@ -14,7 +14,8 @@ data class Artist(
     val englishName: String?,       // 영문 이름 (없을 수 있다면 ? 추가)
     val agency: String?,            // 소속사
     val profileImageUrl: String?,   // 프로필 이미지 URL
-    val isGroup: Boolean            // 그룹 여부
+    val isGroup: Boolean,           // 그룹 여부
+    val label: ArtistLabel? = null
 )
 
 data class ArtistDetail(
@@ -28,7 +29,8 @@ data class ArtistDetail(
     val members: List<String>,      // 멤버 리스트 (String 리스트)
     val active: Boolean,            // 활성 상태 여부
     val debutDate: String?,         // "2026-04-01" 형태의 날짜
-    val createdAt: String?          // "2026-04-01T05:08..." 형태의 ISO 8601 일시
+    val createdAt: String?,         // "2026-04-01T05:08..." 형태의 ISO 8601 일시
+    val label: ArtistLabel? = null
 ){
     companion object {
         val EMPTY = ArtistDetail(
@@ -46,3 +48,9 @@ data class ArtistDetail(
         )
     }
 }
+
+enum class ArtistCategory { BOY_GROUP, GIRL_GROUP, SOLO, LABEL }
+
+data class ArtistLabel(val koreanName: String, val category: ArtistCategory)
+
+data class ArtistIntroduction(val text: String, val sourceUrl: String)

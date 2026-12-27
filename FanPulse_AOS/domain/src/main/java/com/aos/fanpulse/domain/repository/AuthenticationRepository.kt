@@ -9,8 +9,8 @@ import kotlinx.coroutines.flow.Flow
 interface AuthenticationRepository {
     //  Token
     val authTokens: Flow<AuthToken>
-    suspend fun updateTokens(access: String, refresh: String)
-    suspend fun clearAll()
+    // Ignore refresh results if the user has logged out or switched sessions.
+    suspend fun replaceTokensIfCurrent(expected: AuthToken, replacement: AuthToken): Boolean
 
     //  Auth
     suspend fun loginWithGoogle(googleIdToken: String): Result<AuthToken>

@@ -109,7 +109,6 @@ abstract class RepositoryModule {
         postRepositoryImpl: PostRepositoryImpl
     ): PostRepository
 
-    //  LastFm 레포지토리
     @Binds
     @Singleton
     abstract fun bindMusicRepository(

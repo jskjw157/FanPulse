@@ -1,20 +1,23 @@
 package com.aos.fanpulse.fcm
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.aos.fanpulse.MainActivity
+import com.aos.fanpulse.presentation.settings.syncChartNotifications
 import com.aos.fanpulse.domain.model.NotificationModel
 import com.aos.fanpulse.domain.repository.NotificationRepository
 import com.aos.fanpulse.domain.repository.SettingRepository
-import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -29,8 +32,10 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        Log.d("FCM_TOKEN", "파이어베이스에서 새 토큰이 발급되었습니다: $token")
-        runBlocking {
+        // Restore only an explicit device preference. Never log or forward a registration token.
+        val choice = runBlocking { settingRepository.notificationChoice.first() } ?: return
+        syncChartNotifications(choice) {
+            Log.w("FanPulse", "Could not restore the notification preference")
         }
     }
 
@@ -46,8 +51,8 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             return
         }
 
-        val title = message.notification?.title ?: "FanPulse"
-        val body = message.notification?.body ?: "새로운 알림이 도착했습니다."
+        val title = message.notification?.title ?: message.data["title"] ?: "FanPulse"
+        val body = message.notification?.body ?: message.data["body"] ?: "새로운 알림이 도착했습니다."
         runBlocking {
             notificationRepository.insertNotification(
                 NotificationModel(
@@ -62,6 +67,12 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun sendNotification(title: String, body: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+
         val intent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -94,20 +105,13 @@ class MyFirebaseMessagingService : FirebaseMessagingService() {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setContentIntent(pendingIntent)
 
-        notificationManager.notify(System.currentTimeMillis().toInt(), notificationBuilder.build())
-    }
-
-    fun onNotificationSwitchChanged(isChecked: Boolean) {
-        if (isChecked) {
-            FirebaseMessaging.getInstance().subscribeToTopic("charts")
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) Log.d("FCM_TEST", "charts 구독 성공")
-                }
-        } else {
-            FirebaseMessaging.getInstance().unsubscribeFromTopic("charts")
-                .addOnCompleteListener { task ->
-                    if (task.isSuccessful) Log.d("FCM_TEST", "charts 구독 취소 성공")
-                }
+        if (!notificationManager.areNotificationsEnabled()) return
+        try {
+            notificationManager.notify(System.currentTimeMillis().toInt(), notificationBuilder.build())
+        } catch (_: SecurityException) {
+            // Permission may have changed while preparing the notification.
+            return
         }
     }
+
 }

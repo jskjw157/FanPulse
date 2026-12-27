@@ -3,8 +3,8 @@ package com.aos.fanpulse.data.remote
 import dagger.Lazy
 import com.aos.fanpulse.data.remote.apiservice.AuthenticationApiService
 import com.aos.fanpulse.data.remote.dto.RefreshRequest
+import com.aos.fanpulse.domain.model.AuthToken
 import com.aos.fanpulse.domain.repository.AuthenticationRepository
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -26,13 +26,17 @@ class TokenAuthenticator @Inject constructor(
     private val mutex = Mutex()
 
     override fun authenticate(route: Route?, response: Response): Request? {
-        if (response.count() >= 2) return null
+        val path = response.request.url.encodedPath
+        if (response.count() >= 2 || path.endsWith("/auth/refresh") || path.endsWith("/auth/google")) {
+            return null
+        }
 
         return runBlocking {
             mutex.withLock {
                 val failedToken = extractTokenFromRequest(response.request, "fanpulse_access_token")
 
-                val currentToken = authRepository.get().authTokens.first().accessToken
+                val tokens = authRepository.get().authTokens.first()
+                val currentToken = tokens.accessToken
 
                 if (currentToken != null && failedToken != currentToken) {
                     return@runBlocking response.request.newBuilder()
@@ -40,26 +44,34 @@ class TokenAuthenticator @Inject constructor(
                         .build()
                 }
 
-                val refreshToken = authRepository.get().authTokens.first().refreshToken
+                val refreshToken = tokens.refreshToken
                 if (!refreshToken.isNullOrEmpty()) {
                     val refreshRequest = RefreshRequest(refreshToken = refreshToken)
 
-                    val refreshResponse = authServiceProvider.get().refreshTokens(refreshRequest)
+                    // Authenticate already runs on an OkHttp thread. Execute directly so
+                    // refresh can finish when the async dispatcher is occupied by 401s.
+                    val refreshResponse = authServiceProvider.get().refreshTokens(refreshRequest).execute()
 
                     if (refreshResponse.isSuccessful) {
                         val cookies = refreshResponse.headers().values("Set-Cookie")
-                        val newAccess = extractToken(cookies, "fanpulse_access_token")
-                        val newRefresh = extractToken(cookies, "fanpulse_refresh_token")
+                        val body = refreshResponse.body()
+                        val newAccess = extractToken(cookies, "fanpulse_access_token") ?: body?.accessToken
+                        val newRefresh = extractToken(cookies, "fanpulse_refresh_token") ?: body?.refreshToken
 
-                        if (newAccess != null && newRefresh != null) {
-                            authRepository.get().updateTokens(newAccess, newRefresh)
+                        if (!newAccess.isNullOrBlank() && !newRefresh.isNullOrBlank()) {
+                            val replacement = AuthToken(newAccess, newRefresh)
+                            if (!authRepository.get().replaceTokensIfCurrent(tokens, replacement)) {
+                                return@runBlocking null
+                            }
                             return@runBlocking response.request.newBuilder()
                                 .header("Cookie", "fanpulse_access_token=$newAccess")
                                 .build()
                         }
+                    } else if (refreshResponse.code() != 401) {
+                        return@runBlocking null
                     }
                 }
-                authRepository.get().clearAll()
+                authRepository.get().replaceTokensIfCurrent(tokens, AuthToken(null, null))
                 return@runBlocking null
             }
         }
@@ -74,7 +86,7 @@ class TokenAuthenticator @Inject constructor(
     }
 
     private fun extractToken(cookies: List<String>, key: String): String? {
-        return cookies.find { it.contains(key) }
+        return cookies.find { it.startsWith("$key=") }
             ?.substringAfter("$key=")
             ?.substringBefore(";")
             ?.trim()

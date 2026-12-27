@@ -24,6 +24,25 @@ class PostRemoteDataSource @Inject constructor(
         }
     }
 
+    suspend fun savedPostIds(uid: String): List<String> {
+        require(uid.isNotBlank())
+        return firestore.collection("bookmarks").whereEqualTo("userId", uid).get().await()
+            .documents.sortedByDescending { (it.get("createdAt") as? Number)?.toLong() ?: 0L }
+            .mapNotNull { doc ->
+                val postId = doc.get("postId") as? String ?: return@mapNotNull null
+                postId.takeIf { it.isNotBlank() && '/' !in it && doc.id == "${uid}_$it" }
+            }.distinct()
+    }
+
+    suspend fun getPostsByAuthor(uid: String): List<PostDto> {
+        require(uid.isNotBlank())
+        // A single equality filter works without adding a Firestore composite index.
+        val snapshots = firestore.collection("posts").whereEqualTo("authorId", uid).get().await()
+        return snapshots.documents.mapNotNull { doc ->
+            doc.toObject(PostDto::class.java)?.copy(id = doc.id)
+        }.sortedByDescending { it.createdAt }
+    }
+
     // 2. 단일 게시글 상세 조회
     suspend fun getPostById(postId: String): PostDto? {
         val snapshot = firestore.collection("posts").document(postId).get().await()

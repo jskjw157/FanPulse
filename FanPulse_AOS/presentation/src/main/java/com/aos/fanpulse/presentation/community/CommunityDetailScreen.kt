@@ -1,19 +1,18 @@
 package com.aos.fanpulse.presentation.community
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,23 +23,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
@@ -52,12 +44,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import coil.compose.AsyncImage
 import com.aos.fanpulse.domain.model.Comment
 import com.aos.fanpulse.domain.model.Post
 import com.aos.fanpulse.presentation.R
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
 import com.aos.fanpulse.presentation.common.MessageInputBar
+import com.aos.fanpulse.presentation.common.ProfileAvatar
+import com.aos.fanpulse.presentation.common.ScreenPadding
 import com.aos.fanpulse.presentation.common.toRelativeTime
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
@@ -67,7 +60,9 @@ fun CommunityDetailScreen (
     viewModel: CommunityDetailViewModel = hiltViewModel(),
     postId: String = "",
     onBackClick: () -> Unit = {},
-    onNavigateToEdit: (String) -> Unit = {},
+    onNavigateToEdit: ((String) -> Unit)? = null,
+    onPostDeleted: () -> Unit = onBackClick,
+    onBookmarkChanged: () -> Unit = {},
 ){
 
     val state by viewModel.collectAsState()
@@ -79,17 +74,22 @@ fun CommunityDetailScreen (
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
-            is CommunityDetailContract.SideEffect.NavigateBack -> onBackClick()
+            CommunityDetailContract.SideEffect.BookmarkChanged -> onBookmarkChanged()
+            is CommunityDetailContract.SideEffect.NavigateBack -> onPostDeleted()
             is CommunityDetailContract.SideEffect.ShowToast -> {
                 Toast.makeText(context, sideEffect.message, Toast.LENGTH_SHORT).show()
             }
             is CommunityDetailContract.SideEffect.NavigateToEdit -> {
-                onNavigateToEdit(sideEffect.postId)
+                onNavigateToEdit?.invoke(sideEffect.postId)
             }
         }
     }
 
-    Scaffold(
+    CommunityDetailContent(
+        state = state,
+        onCommentChange = { viewModel.updateCommentInput(it) },
+        onSendComment = { viewModel.submitComment(postId) },
+        onBookmark = { viewModel.toggleBookmark() },
         topBar = {
             Box(
                 modifier = Modifier
@@ -97,12 +97,11 @@ fun CommunityDetailScreen (
                     .wrapContentSize(Alignment.TopEnd)
             ) {
                 CommonTopAppBar(
-                    setBackground = 1,
                     isActiveLeftBack = true,
                     onLeftBack = { onBackClick() },
                     isActiveCenterTextTitle = true,
-                    centerTextTitle = "게시글",
-                    isActiveRightThreeDot = true,
+                    centerTextTitle = uiText("게시글", "Post"),
+                    isActiveRightThreeDot = state.userId != null && state.post?.author?.id == state.userId,
                     onRightThreeDot = { viewModel.openMenu() },
                 )
 
@@ -116,23 +115,40 @@ fun CommunityDetailScreen (
                         expanded = state.isMenuExpanded,
                         onDismissRequest = { viewModel.closeMenu() }
                     ) {
+                        if (onNavigateToEdit != null) {
+                            DropdownMenuItem(
+                                text = { Text(uiText("수정", "Edit")) },
+                                onClick = { viewModel.onEditClicked(postId) }
+                            )
+                        }
                         DropdownMenuItem(
-                            text = { Text("수정") },
-                            onClick = { viewModel.onEditClicked(postId) }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("삭제") },
+                            text = { Text(uiText("삭제", "Delete")) },
                             onClick = { viewModel.onDeleteClicked(postId) }
                         )
                     }
                 }
             }
-        },
+        }
+    )
+}
+
+@Composable
+internal fun CommunityDetailContent(
+    state: CommunityDetailContract.State,
+    onCommentChange: (String) -> Unit,
+    onSendComment: () -> Unit,
+    onBookmark: (() -> Unit)? = null,
+    topBar: @Composable () -> Unit
+) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        topBar = topBar,
         bottomBar = {
             MessageInputBar(
                 text = state.commentInput,
-                onTextChange = { viewModel.updateCommentInput(it) },
-                onSendClick = { viewModel.submitComment(postId) }
+                onTextChange = onCommentChange,
+                onSendClick = onSendComment
             )
         }
     ) { paddingValues ->
@@ -146,36 +162,23 @@ fun CommunityDetailScreen (
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(color = colorResource(R.color.white))
-                    .padding(paddingValues)
-                    .padding(horizontal = 16.dp),
+                    .padding(paddingValues),
+                contentPadding = PaddingValues(ScreenPadding),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
 
                 item {
                     state.post?.let { post ->
-                        Spacer(Modifier.height(16.dp))
-                        PostDetailHeader(post)
+                        PostDetailHeader(post, onBookmark)
                         Spacer(Modifier.height(16.dp))
                         Text(post.content)
 
-                        if (post.imageUrls.isNotEmpty()) {
-                            Spacer(Modifier.height(12.dp))
-                            AsyncImage(
-                                model = post.imageUrls.first(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(256.dp)
-                                    .background(Color.Gray, shape = RoundedCornerShape(16.dp))
-                                    .clip(RoundedCornerShape(16.dp))
-                            )
-                        }
+                        Spacer(Modifier.height(12.dp))
+                        PostArtwork(post, Modifier.clip(RoundedCornerShape(16.dp)))
                         Spacer(Modifier.height(24.dp))
 
                         Text(
-                            text = "댓글 ${state.comments.size}",
+                            text = uiText("댓글 ${state.comments.size}", "Comments · ${state.comments.size}"),
                             style = TextStyle(
                                 fontFamily = FontFamily.SansSerif,
                                 fontWeight = FontWeight.W700,
@@ -189,31 +192,22 @@ fun CommunityDetailScreen (
                 items(state.comments) { comment ->
                     SetCommentItem(comment)
                 }
-
-                item { Spacer(Modifier.height(24.dp)) }
             }
         }
     }
 }
 @Composable
-fun PostDetailHeader(post: Post) {
+fun PostDetailHeader(post: Post, onBookmark: (() -> Unit)? = null) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(
-            painter = painterResource(id = R.drawable.fanpulse_placeholder),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .width(40.dp)
-                .height(40.dp)
-                .clip(RoundedCornerShape(100.dp))
-        )
+        ProfileAvatar(post.author.profileImageUrl, post.author.nickname, Modifier.size(40.dp))
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row {
-                Text(post.author.nickname)
+                Text(post.author.nickname, fontWeight = FontWeight.Bold)
             }
-            Text(post.createdAt.toRelativeTime())
+            Text(post.createdAt.toRelativeTime(), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }
+        if (onBookmark != null) BookmarkButton(post, onBookmark)
     }
 }
 
@@ -224,43 +218,28 @@ fun SetCommentItem(
     Row (
         modifier = Modifier
             .fillMaxWidth()
-            .background(color = Color.White, shape = RoundedCornerShape(16.dp))
+            .background(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp))
     ){
-        Row (
-            modifier = Modifier.padding(12.dp)
-        ){
-            Image(
-                painter = painterResource(id = R.drawable.fanpulse_placeholder),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .width(40.dp)
-                    .height(40.dp)
-                    .clip(RoundedCornerShape(100.dp))
-            )
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Row {
-                    Text(
-                        text = comment.userId,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text(text = comment.createdAt)
-                }
-                Spacer(Modifier.height(4.dp))
-                Text(text = comment.content)
-                Spacer(Modifier.height(8.dp))
-                Row (verticalAlignment = Alignment.CenterVertically){
-                    Image(
-                        painter = painterResource(id = R.drawable.icon_heart),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(text = "23")
-                    Text(text = "답글")
-                }
+        Image(
+            painter = painterResource(id = R.drawable.fanpulse_placeholder),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .width(40.dp)
+                .height(40.dp)
+                .clip(RoundedCornerShape(100.dp))
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Row {
+                Text(
+                    text = comment.userId,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(text = comment.createdAt, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Spacer(Modifier.height(4.dp))
+            Text(text = comment.content)
         }
     }
 }

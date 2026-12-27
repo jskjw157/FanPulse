@@ -1,6 +1,7 @@
 package com.aos.fanpulse.presentation.common
 
 import android.os.Build
+import com.aos.fanpulse.domain.model.Comment
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -47,4 +48,9 @@ fun String.formatIsoTimeToEnglish(): String {
     } catch (e: Exception) {
         ""
     }
+}
+fun Comment.submissionMessage(): String = when (status) {
+    "APPROVED" -> "댓글이 등록되었습니다."
+    "BLOCKED" -> "댓글이 게시되지 않았습니다."
+    else -> "댓글이 검토 중입니다."
 }

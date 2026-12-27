@@ -20,7 +20,7 @@ data class StreamingEventItem(
     val title: String,
     val artistId: String,
     val artistName: String,
-    val thumbnailUrl: String,
+    val thumbnailUrl: String?,
     val status: String,
     val scheduledAt: String,
     val startedAt: String?,
@@ -34,7 +34,7 @@ data class StreamingEventDetail(
     val description: String?,
     val artistId: String,
     val artistName: String,
-    val thumbnailUrl: String,
+    val thumbnailUrl: String?,
     val streamUrl: String?,
     val status: String,
     val scheduledAt: String,
@@ -56,10 +56,10 @@ data class StreamingPageResponse<T>(
 data class StreamingEventSimpleItem(
     val id: String,
     val title: String,
-    val thumbnailUrl: String,
+    val thumbnailUrl: String?,
     val artistId: String,
     val scheduledAt: String,
     val status: String,
     val viewerCount: Int,
-    val platform: String
+    val platform: String?
 )

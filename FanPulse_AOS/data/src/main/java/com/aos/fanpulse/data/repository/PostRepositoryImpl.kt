@@ -2,9 +2,10 @@ package com.aos.fanpulse.data.repository
 
 import com.aos.fanpulse.data.mapper.toDomain
 import com.aos.fanpulse.data.remote.PostRemoteDataSource
-import com.aos.fanpulse.data.remote.dto.UserDto
+import com.aos.fanpulse.data.remote.dto.PostDto
 import com.aos.fanpulse.domain.model.Post
 import com.aos.fanpulse.domain.repository.PostRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -14,46 +15,61 @@ class PostRepositoryImpl @Inject constructor(
     private val remoteDataSource: PostRemoteDataSource
 ) : PostRepository {
 
-    override suspend fun fetchPosts(artistCategory: String?, currentUserId: String): Result<List<Post>> {
-        return try {
-            val postDtos = remoteDataSource.getPosts(artistCategory)
+    override suspend fun fetchPosts(artistCategory: String?, currentUserId: String) =
+        loadPosts(currentUserId) { remoteDataSource.getPosts(artistCategory) }
 
-            val posts = coroutineScope {
-                postDtos.map { dto ->
+    override suspend fun fetchSavedPosts(currentUserId: String): Result<List<Post>> = try {
+        require(currentUserId.isNotBlank())
+        val ids = remoteDataSource.savedPostIds(currentUserId)
+        // Bound the concurrent reads and keep the save order, skipping deleted posts.
+        val saved = ids.chunked(10).flatMap { batch ->
+            coroutineScope {
+                batch.map { id ->
                     async {
-                        val isLikedDeferred = async { remoteDataSource.checkIsLiked(currentUserId, dto.id) }
-                        val isBookmarkedDeferred = async { remoteDataSource.checkIsBookmarked(currentUserId, dto.id) }
-
-                        dto.toDomain(
-                            isLiked = isLikedDeferred.await(),
-                            isBookmarked = isBookmarkedDeferred.await()
+                        remoteDataSource.getPostById(id)?.toDomain(
+                            isLiked = remoteDataSource.checkIsLiked(currentUserId, id),
+                            isBookmarked = true
                         )
                     }
-                }.awaitAll()
+                }.awaitAll().filterNotNull()
             }
+        }
+        Result.success(saved)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
 
-            Result.success(posts)
+    override suspend fun fetchMyPosts(currentUserId: String) = loadPosts(currentUserId) {
+        remoteDataSource.getPostsByAuthor(currentUserId).filter { it.authorId == currentUserId }
+    }
+
+    private suspend fun loadPosts(uid: String, query: suspend () -> List<PostDto>): Result<List<Post>> =
+        try {
+            require(uid.isNotBlank())
+            val posts = query()
+            Result.success(coroutineScope { posts.map { async { it.withReactions(uid) } }.awaitAll() })
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
+
+    private suspend fun PostDto.withReactions(uid: String): Post = coroutineScope {
+        val liked = async { remoteDataSource.checkIsLiked(uid, id) }
+        val bookmarked = async { remoteDataSource.checkIsBookmarked(uid, id) }
+        toDomain(liked.await(), bookmarked.await())
     }
 
     override suspend fun fetchPostDetail(postId: String, currentUserId: String): Result<Post> {
         return try {
+            require(currentUserId.isNotBlank())
             val dto = remoteDataSource.getPostById(postId)
                 ?: throw NoSuchElementException("게시글이 존재하지 않습니다.")
-
-            val post = coroutineScope {
-                val isLikedDeferred = async { remoteDataSource.checkIsLiked(currentUserId, postId) }
-                val isBookmarkedDeferred = async { remoteDataSource.checkIsBookmarked(currentUserId, postId) }
-
-                dto.toDomain(
-                    isLiked = isLikedDeferred.await(),
-                    isBookmarked = isBookmarkedDeferred.await()
-                )
-            }
-
-            Result.success(post)
+            Result.success(dto.withReactions(currentUserId))
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -76,7 +92,7 @@ class PostRepositoryImpl @Inject constructor(
                 "postId" to postId,
                 "authorId" to authorId,
                 "authorNickname" to authorNickname,
-                "authorProfileUrl" to authorProfileUrl,
+                "authorProfileImageUrl" to authorProfileUrl,
                 "authorFandom" to authorFandom,
                 "targetArtist" to artistCategory,
                 "content" to content,

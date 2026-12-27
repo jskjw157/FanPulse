@@ -19,6 +19,7 @@ object CommunityDetailContract {
 
     sealed interface SideEffect {
         data class ShowToast(val message: String) : SideEffect
+        object BookmarkChanged : SideEffect
         object NavigateBack : SideEffect
         data class NavigateToEdit(val postId: String) : SideEffect
     }

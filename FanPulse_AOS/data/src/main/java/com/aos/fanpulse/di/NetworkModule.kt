@@ -1,10 +1,10 @@
 package com.aos.fanpulse.di
 
-import com.aos.fanpulse.LastFmNetwork
+import android.os.Build
 import com.aos.fanpulse.MainNetwork
 import com.aos.fanpulse.data.BuildConfig
-import com.aos.fanpulse.data.BuildConfig.BASE_URL
-import com.aos.fanpulse.data.BuildConfig.LAST_FM_URL
+import com.aos.fanpulse.data.remote.LocalLoginGuard
+import com.aos.fanpulse.data.remote.apiservice.AppleMusicService
 import com.aos.fanpulse.data.remote.apiservice.ArtistChannelsApiService
 import com.aos.fanpulse.data.remote.apiservice.ArtistsApiService
 import com.aos.fanpulse.data.remote.AuthenticationInterceptor
@@ -15,21 +15,18 @@ import com.aos.fanpulse.data.remote.apiservice.NewsApiService
 import com.aos.fanpulse.data.remote.apiservice.SearchApiService
 import com.aos.fanpulse.data.remote.apiservice.StreamingEventsApiService
 import com.aos.fanpulse.data.remote.TokenAuthenticator
-import com.aos.fanpulse.data.remote.apiservice.LastFmService
 import com.aos.fanpulse.data.remote.apiservice.UserProfileApiService
+import com.aos.fanpulse.data.remote.apiservice.WikipediaService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import okhttp3.CookieJar
-import okhttp3.Interceptor
-import okhttp3.JavaNetCookieJar
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
-import java.net.CookieManager
-import java.net.CookiePolicy
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -39,11 +36,8 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideCookieJar(): CookieJar {
-        return JavaNetCookieJar(CookieManager().apply {
-            setCookiePolicy(CookiePolicy.ACCEPT_ALL)
-        })
-    }
+    // Only the tokens committed after Firebase sign-in may authenticate requests.
+    fun provideCookieJar(): CookieJar = CookieJar.NO_COOKIES
 
     @Provides
     @Singleton
@@ -53,14 +47,20 @@ object NetworkModule {
         tokenAuthenticator: TokenAuthenticator,
         authInterceptor: AuthenticationInterceptor
     ): OkHttpClient {
-        return OkHttpClient.Builder()
+        val builder = OkHttpClient.Builder()
             .cookieJar(cookieJar)
+        if (BuildConfig.BUILD_TYPE == "debug") {
+            builder.proxy(Proxy.NO_PROXY).followRedirects(false)
+            // Keep the anonymous check independent of the session and token refresh logic.
+            builder.addInterceptor(LocalLoginGuard(builder.build()))
+        }
+        return builder
             .addInterceptor(authInterceptor)
             .authenticator(tokenAuthenticator)
             .apply {
                 if (BuildConfig.DEBUG) {
                     addInterceptor(HttpLoggingInterceptor().apply {
-                        level = HttpLoggingInterceptor.Level.BODY
+                        level = HttpLoggingInterceptor.Level.BASIC
                     })
                 }
             }
@@ -76,65 +76,48 @@ object NetworkModule {
         @MainNetwork okHttpClient: OkHttpClient
     ): Retrofit {
         return Retrofit.Builder()
-            .baseUrl(BASE_URL)
+            .baseUrl(apiBaseUrl(Build.HARDWARE))
             .client(okHttpClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
     }
-    /**
-     * LastFmNetwork
-     * */
-    @Provides
-    @Singleton
-    @LastFmNetwork
-    fun provideLastFmOkHttpClient(): OkHttpClient {
-        val lastFmAuthInterceptor = Interceptor { chain ->
-            val originalRequest = chain.request()
-            val newUrl = originalRequest.url.newBuilder()
-                .addQueryParameter("api_key", BuildConfig.LASTFM_API_KEY)
-                .addQueryParameter("format", "json")
-                .build()
 
-            chain.proceed(originalRequest.newBuilder().url(newUrl).build())
+    internal fun apiBaseUrl(hardware: String?): String =
+        if (BuildConfig.EMULATOR_BASE_URL.isNotEmpty() && (hardware == "ranchu" || hardware == "goldfish")) {
+            BuildConfig.EMULATOR_BASE_URL
+        } else {
+            BuildConfig.BASE_URL
         }
 
-        return OkHttpClient.Builder()
-            .addInterceptor(lastFmAuthInterceptor)
-            .apply {
-                if (BuildConfig.DEBUG) {
-                    addInterceptor(HttpLoggingInterceptor().apply {
-                        level = HttpLoggingInterceptor.Level.BODY
-                    })
-                }
-            }
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .build()
-    }
-
     @Provides
     @Singleton
-    @LastFmNetwork // 한정자 추가
-    fun provideLastFmRetrofit(
-        @LastFmNetwork okHttpClient: OkHttpClient
-    ): Retrofit {
+    fun provideWikipediaService(): WikipediaService {
+        // Public requests must never use the FanPulse authentication client.
+        val client = OkHttpClient.Builder()
+            .callTimeout(5, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .build()
         return Retrofit.Builder()
-            .baseUrl(LAST_FM_URL)
-            .client(okHttpClient)
+            .baseUrl("https://ko.wikipedia.org/api/rest_v1/")
+            .client(client)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
+            .create(WikipediaService::class.java)
     }
-
-    /**
-     *      ApiService
-     * */
 
     @Provides
     @Singleton
-    fun provideLastFmService(
-        @LastFmNetwork retrofit: Retrofit
-    ): LastFmService{
-        return retrofit.create(LastFmService::class.java)
+    fun provideAppleMusicService(): AppleMusicService {
+        // Keep FanPulse authentication and refresh interceptors off public feed requests.
+        val client = OkHttpClient.Builder()
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl("https://rss.marketingtools.apple.com/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(AppleMusicService::class.java)
     }
 
     @Provides

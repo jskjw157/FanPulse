@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.dataStoreFile
 import com.aos.fanpulse.ApplicationScope
+import com.aos.fanpulse.data.BuildConfig
 import com.aos.fanpulse.data.local.UserDataSerializer
 import com.aos.fanpulse.datastore.UserData
 import dagger.Module
@@ -28,7 +29,7 @@ object DataStoreModule {
     ): DataStore<UserData> {
         return DataStoreFactory.create(
             serializer = UserDataSerializer,
-            produceFile = { context.dataStoreFile("user_data.pb") },
+            produceFile = { context.dataStoreFile(BuildConfig.USER_DATA_FILE) },
             corruptionHandler = ReplaceFileCorruptionHandler(
                 produceNewData = { UserData.getDefaultInstance() }
             ),

@@ -10,6 +10,7 @@ object HomeContract {
     data class HomeState(
         val isLoading: Boolean = false,
         val errorMessage: String? = null,
+        val chartUnavailable: Boolean = false,
 
         val streamingEventItem: List<StreamingEventItem> = emptyList(),     //  라이브 목록
         val scheduledItem: List<StreamingEventSimpleItem> = emptyList(),    //  예정된 이벤트

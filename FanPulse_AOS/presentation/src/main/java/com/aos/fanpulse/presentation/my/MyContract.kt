@@ -18,6 +18,7 @@ object MyContract {
     sealed interface SideEffect {
         data class ShowToast(val message: String) : SideEffect
         object NavigateSetting : SideEffect
+        object BookmarkChanged : SideEffect
         object NavigateBack : SideEffect
     }
 }

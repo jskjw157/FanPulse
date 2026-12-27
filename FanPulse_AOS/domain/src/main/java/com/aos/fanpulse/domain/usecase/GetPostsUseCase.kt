@@ -5,9 +5,20 @@ import com.aos.fanpulse.domain.repository.PostRepository
 import javax.inject.Inject
 
 class GetPostsUseCase @Inject constructor(
-    private val postRepository: PostRepository
+    private val postRepository: PostRepository,
+    private val getMyProfile: GetMyProfileUseCase
 ) {
     suspend operator fun invoke(artistCategory: String?, currentUserId: String): Result<List<Post>> {
-        return postRepository.fetchPosts(artistCategory, currentUserId)
+        return postRepository.fetchPosts(artistCategory, currentUserId).map {
+            getMyProfile.applyToOwnPosts(currentUserId, it)
+        }
     }
+
+    suspend fun saved(currentUserId: String): Result<List<Post>> =
+        postRepository.fetchSavedPosts(currentUserId).map {
+            getMyProfile.applyToOwnPosts(currentUserId, it)
+        }
+
+    suspend fun mine(currentUserId: String): Result<List<Post>> =
+        postRepository.fetchMyPosts(currentUserId)
 }

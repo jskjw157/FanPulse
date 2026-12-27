@@ -8,10 +8,4 @@ object ArtistContract {
         val isLoading: Boolean = false,
         val errorMessage: String? = null
     )
-
-    sealed interface SideEffect {
-        data class ShowToast(val message: String) : SideEffect
-        data class NavigateArtistDetail(val artistId: String) : SideEffect
-        object NavigateHome : SideEffect
-    }
 }

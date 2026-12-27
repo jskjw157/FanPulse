@@ -16,7 +16,8 @@ internal fun DataArtist.toDomain(): DomainArtist {
         englishName = this.englishName,
         agency = this.agency,
         profileImageUrl = this.profileImageUrl,
-        isGroup = this.isGroup
+        isGroup = this.isGroup,
+        label = artistEntry(name)?.label
     )
 }
 
@@ -39,9 +40,10 @@ internal fun DataArtistDetail.toDomain(): DomainArtistDetail {
         description = this.description,
         profileImageUrl = this.profileImageUrl,
         isGroup = this.isGroup,
-        members = this.members,
+        members = this.members.orEmpty().filterNotNull().filter(String::isNotBlank),
         active = this.active,
         debutDate = this.debutDate,
-        createdAt = this.createdAt
+        createdAt = this.createdAt,
+        label = artistEntry(name)?.label
     )
 }

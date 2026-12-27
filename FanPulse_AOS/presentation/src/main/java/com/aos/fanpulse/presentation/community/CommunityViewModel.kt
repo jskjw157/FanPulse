@@ -10,10 +10,10 @@ import com.aos.fanpulse.domain.usecase.GetPostsUseCase
 import com.aos.fanpulse.domain.usecase.ToggleBookmarkUseCase
 import com.aos.fanpulse.domain.usecase.ToggleLikeUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import org.orbitmvi.orbit.Container
 import org.orbitmvi.orbit.ContainerHost
 import org.orbitmvi.orbit.viewmodel.container
-import javax.inject.Inject
 
 @HiltViewModel
 class CommunityViewModel @Inject constructor(
@@ -44,30 +44,13 @@ class CommunityViewModel @Inject constructor(
             )
         }
         fetchArtists()
-        loadPosts(artistCategory = null)
+        loadPosts()
     }
 
     fun fetchArtists() = intent {
-        val response = getArtistUseCase(
-            activeOnly = true,
-            page = 0,
-            size = 20,
-            sortBy = "name",
-            sortDir = "asc"
-        )
-
+        val response = getArtistUseCase.allActive()
         if (response.isSuccess) {
-            val originalList = response.getOrNull()?.data?.content ?: emptyList()
-            val artistList = originalList.map {
-                Artist(
-                    id = it.id,
-                    name = it.name,
-                    englishName = it.englishName,
-                    agency = it.agency,
-                    profileImageUrl = it.profileImageUrl,
-                    isGroup = it.isGroup,
-                )
-            }
+            val artistList = response.getOrThrow()
 
             val allArtist = Artist(
                 id = 0.toString(),
@@ -87,20 +70,34 @@ class CommunityViewModel @Inject constructor(
     }
 
     fun updateSelectedArtist(artist: Artist) = intent {
-        reduce { state.copy(selectedArtist = artist) }
+        if (state.selectedArtist?.id == artist.id) return@intent
+        reduce { state.copy(selectedArtist = artist, posts = emptyList()) }
+        loadPosts()
     }
 
-    fun loadPosts(artistCategory: String?) = intent {
+    fun loadPosts() = intent {
+        val selected = state.selectedArtist
+        val artistCategory = selected?.takeUnless { it.id == "0" }?.name
 
         val myId = getUserIdUseCase()
-        if (myId == null) {
+        if (myId.isNullOrBlank()) {
+            reduce { state.copy(isLoading = false, userId = null, posts = emptyList()) }
             postSideEffect(CommunityContract.SideEffect.ShowToast("로그인 정보가 없습니다."))
             return@intent
         }
 
-        reduce { state.copy(isLoading = true, error = null) }
+        reduce {
+            state.copy(isLoading = true, error = null, userId = myId,
+                posts = if (myId == state.userId) state.posts else emptyList())
+        }
 
-        getPostsUseCase(artistCategory,myId)
+        val result = getPostsUseCase(artistCategory, myId)
+        if (state.selectedArtist?.id != selected?.id || state.userId != myId) return@intent
+        if (getUserIdUseCase() != myId) {
+            reduce { CommunityContract.State() }
+            return@intent
+        }
+        result
             .onSuccess { posts ->
                 reduce {
                     state.copy(isLoading = false, posts = posts)
@@ -119,7 +116,7 @@ class CommunityViewModel @Inject constructor(
     }
 
     fun toggleLike(postId: String) = intent {
-        val myId = state.userId ?: return@intent
+        val myId = state.userId?.takeIf { it == getUserIdUseCase() } ?: return@intent
         val previousPosts = state.posts
         val updatedPosts = previousPosts.map { post ->
             if (post.id == postId) {
@@ -135,7 +132,10 @@ class CommunityViewModel @Inject constructor(
         reduce { state.copy(posts = updatedPosts) }
 
         toggleLikeUseCase(postId, myId).onFailure { exception ->
-            reduce { state.copy(posts = previousPosts) }
+            reduce {
+                if (state.userId == myId && state.posts === updatedPosts) state.copy(posts = previousPosts)
+                else state
+            }
             postSideEffect(
                 CommunityContract.SideEffect.ShowToast(
                     message = exception.message ?: "좋아요 처리에 실패했습니다."
@@ -144,28 +144,25 @@ class CommunityViewModel @Inject constructor(
         }
     }
 
+    private val pendingBookmarks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     fun toggleBookmark(postId: String) = intent {
-        val myId = state.userId ?: return@intent
-        val previousPosts = state.posts
-        val updatedPosts = previousPosts.map { post ->
-            if (post.id == postId) {
-                post.copy(
-                    isBookmarkedByMe = !post.isBookmarkedByMe
-                )
-            } else {
-                post
+        val uid = state.userId?.takeIf { it == getUserIdUseCase() } ?: return@intent
+        if (state.posts.none { it.id == postId } || !pendingBookmarks.add(postId)) return@intent
+        try {
+            val result = toggleBookmarkUseCase(postId, uid)
+            if (state.userId != uid || getUserIdUseCase() != uid) return@intent
+            result.onSuccess { saved ->
+                reduce {
+                    state.copy(posts = state.posts.map {
+                        if (it.id == postId) it.copy(isBookmarkedByMe = saved) else it
+                    })
+                }
+            }.onFailure {
+                postSideEffect(CommunityContract.SideEffect.ShowToast("북마크 처리에 실패했습니다."))
             }
-        }
-
-        reduce { state.copy(posts = updatedPosts) }
-
-        toggleBookmarkUseCase(postId, myId).onFailure { exception ->
-            reduce { state.copy(posts = previousPosts) }
-            postSideEffect(
-                CommunityContract.SideEffect.ShowToast(
-                    message = exception.message ?: "북마크 처리에 실패했습니다."
-                )
-            )
+        } finally {
+            pendingBookmarks.remove(postId)
         }
     }
 }

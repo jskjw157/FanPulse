@@ -13,6 +13,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.FanPulse"
+        android:usesCleartextTraffic="false"
         android:name=".App">
         <service
             android:name=".fcm.MyFirebaseMessagingService"
@@ -35,4 +36,3 @@
     </application>
 
 </manifest>
-    <!--        android:usesCleartextTraffic="true"-->

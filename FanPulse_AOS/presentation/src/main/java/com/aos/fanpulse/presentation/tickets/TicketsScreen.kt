@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.aos.fanpulse.presentation.common.CommonTopAppBar
 
 // Data Classes
 data class TicketsStats(
@@ -115,36 +116,10 @@ fun TicketsScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "예매 내역",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBackClick) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = "Back"
-                        )
-                    }
-                },
-                actions = {
-                    IconButton(onClick = {
-                        goSearchScreen()
-                    }) {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = "Search"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.White
-                )
+            CommonTopAppBar(
+                isActiveLeftBack = true, onLeftBack = onBackClick,
+                isActiveCenterTextTitle = true, centerTextTitle = "예매 내역",
+                isActiveRightSearch = true, onRightSearch = goSearchScreen
             )
         }
     ) { paddingValues ->

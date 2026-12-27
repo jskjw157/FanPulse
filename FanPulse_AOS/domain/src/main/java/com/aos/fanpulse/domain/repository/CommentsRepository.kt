@@ -4,6 +4,8 @@ import com.aos.fanpulse.domain.model.Comment
 import com.aos.fanpulse.domain.model.CommentListResponse
 import com.aos.fanpulse.domain.model.CommentRequest
 
+class CommentsUnavailableException : Exception("이 콘텐츠에서는 댓글을 이용할 수 없습니다.")
+
 interface CommentsRepository {
     /**
      * 특정 게시글의 댓글 목록 조회

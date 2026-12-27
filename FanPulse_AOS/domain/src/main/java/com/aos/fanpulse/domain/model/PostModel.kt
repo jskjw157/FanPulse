@@ -20,9 +20,19 @@ data class Post(
     val isBookmarkedByMe: Boolean   // 내가 북마크(저장) 했는지 여부
 )
 
-class User (
+data class User (
     val id: String,
     val profileImageUrl: String?,
     val nickname: String,
     val fandom: String?
 )
+
+// Firestore stores the author's display name at the time the post was written.
+// Never use a nickname or an API account UUID to establish Firestore ownership.
+fun Post.withCurrentAuthor(uid: String, nickname: String?, photoUrl: String?): Post {
+    if (uid.isBlank() || author.id != uid) return this
+    return copy(author = author.copy(
+        nickname = nickname?.takeIf { it.isNotBlank() } ?: author.nickname,
+        profileImageUrl = photoUrl?.takeIf { it.isNotBlank() } ?: author.profileImageUrl
+    ))
+}

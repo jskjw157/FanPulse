@@ -1,5 +1,6 @@
 package com.aos.fanpulse.presentation.notifications
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -20,6 +21,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.aos.fanpulse.domain.model.NotificationModel
 
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
+import com.aos.fanpulse.presentation.common.ScreenPadding
 enum class NotificationTab {
     ALL, UNREAD
 }
@@ -38,14 +40,14 @@ fun NotificationsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFFAFAFA))
+            .background(MaterialTheme.colorScheme.surface)
     ) {
 
         CommonTopAppBar(
             isActiveLeftBack = true,
             onLeftBack = { onBackClick() },
-            isActiveLeftTextTitle = true,
-            leftTextTitle = "알림",
+            isActiveCenterTextTitle = true,
+            centerTextTitle = uiText("알림", "Notifications"),
         )
 
         // Tab Row
@@ -57,9 +59,9 @@ fun NotificationsScreen(
         // Section Header
         if (filteredNotifications.isNotEmpty()) {
             Text(
-                text = "모두 읽음 처리",
+                text = uiText("모두 읽음 처리", "Mark all as read"),
                 fontSize = 13.sp,
-                color = Color(0xFF9C27B0),
+                color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
                     .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -75,13 +77,14 @@ fun NotificationsScreen(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center
             ) {
-                Text(text = "알림이 없습니다.", color = Color.Gray, fontSize = 14.sp)
+                Text(text = uiText("알림이 없습니다.", "No notifications."), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
             }
         } else {
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth()
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(bottom = ScreenPadding)
             ) {
                 items(
                     items = filteredNotifications,
@@ -91,11 +94,6 @@ fun NotificationsScreen(
                         notification = notification,
                         onItemClick = { viewModel.markAsRead(notification.id) }
                     )
-                }
-
-                // Bottom spacing
-                item {
-                    Spacer(modifier = Modifier.height(80.dp))
                 }
             }
         }
@@ -114,13 +112,13 @@ fun NotificationTabRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         NotificationTabButton(
-            text = "전체",
+            text = uiText("전체", "All"),
             isSelected = selectedTab == NotificationTab.ALL,
             onClick = { onTabSelected(NotificationTab.ALL) },
             modifier = Modifier.weight(1f)
         )
         NotificationTabButton(
-            text = "읽지 않음",
+            text = uiText("읽지 않음", "Unread"),
             isSelected = selectedTab == NotificationTab.UNREAD,
             onClick = { onTabSelected(NotificationTab.UNREAD) },
             modifier = Modifier.weight(1f)
@@ -139,8 +137,8 @@ fun NotificationTabButton(
         onClick = onClick,
         modifier = modifier.height(44.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (isSelected) Color(0xFF9C27B0) else Color(0xFFF0F0F0),
-            contentColor = if (isSelected) Color.White else Color.Gray
+            containerColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
         ),
         shape = RoundedCornerShape(22.dp),
         elevation = ButtonDefaults.buttonElevation(
@@ -164,7 +162,7 @@ fun NotificationItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onItemClick() },
-        color = if (notification.isRead) Color.White else Color(0xFFFFF8FF)
+        color = if (notification.isRead) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.primaryContainer
     ) {
         Row(
             modifier = Modifier
@@ -214,7 +212,7 @@ fun NotificationItem(
                         modifier = Modifier
                             .size(12.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF9C27B0))
+                            .background(MaterialTheme.colorScheme.primary)
                             .align(Alignment.BottomEnd)
                     )
                 }
@@ -237,7 +235,7 @@ fun NotificationItem(
                         },
                         fontSize = 14.sp,
                         lineHeight = 20.sp,
-                        color = Color.Black,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
 
@@ -247,7 +245,7 @@ fun NotificationItem(
                                 .padding(top = 4.dp)
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF9C27B0))
+                                .background(MaterialTheme.colorScheme.primary)
                         )
                     }
                 }
@@ -257,7 +255,7 @@ fun NotificationItem(
                 Text(
                     text = notification.receivedAt.toString(),
                     fontSize = 12.sp,
-                    color = Color.Gray
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
@@ -266,7 +264,7 @@ fun NotificationItem(
     HorizontalDivider(
         modifier = Modifier.padding(start = 76.dp),
         thickness = 0.5.dp,
-        color = Color(0xFFE0E0E0)
+        color = MaterialTheme.colorScheme.outlineVariant
     )
 }
 

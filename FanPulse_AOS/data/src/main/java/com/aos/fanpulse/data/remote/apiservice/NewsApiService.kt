@@ -19,7 +19,7 @@ interface NewsApiService {
      * @param sortBy 정렬 기준 (기본값 publishedAt)
      * @param sortDir 정렬 방향 (asc 또는 desc, 기본값 desc)
      */
-    @GET("news") // 실제 엔드포인트가 /news 또는 /activities 인지 확인 필요
+    @GET("news")
     suspend fun getNewsList(
         @Query("artistId") artistId: String? = null,
         @Query("category") category: String? = null,
@@ -27,7 +27,7 @@ interface NewsApiService {
         @Query("size") size: Int = 20,
         @Query("sortBy") sortBy: String = "publishedAt",
         @Query("sortDir") sortDir: String = "desc"
-    ): Response<NewsListResponse>
+    ): Response<BaseResponse<NewsListResponse?>>
 
     /**
      * Returns detailed information about a specific news
@@ -49,7 +49,7 @@ interface NewsApiService {
         @Query("q") query: String,
         @Query("page") page: Int = 0,
         @Query("size") size: Int = 20
-    ): Response<NewsListResponse>
+    ): Response<BaseResponse<NewsListResponse?>>
 
     /**
      * 특정 개수만큼 최신 뉴스 가져오기
@@ -58,5 +58,5 @@ interface NewsApiService {
     @GET("news/latest")
     suspend fun getLatestNews(
         @Query("limit") limit: Int = 10
-    ): Response<BaseResponse<List<NewsDetail>>>
+    ): Response<BaseResponse<List<NewsDetail>?>>
 }

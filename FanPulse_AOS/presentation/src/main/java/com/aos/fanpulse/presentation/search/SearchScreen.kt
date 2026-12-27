@@ -1,13 +1,16 @@
 package com.aos.fanpulse.presentation.search
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,10 +22,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,10 +51,12 @@ import com.aos.fanpulse.domain.model.SearchLiveItem
 import com.aos.fanpulse.domain.model.SearchNewsItem
 import com.aos.fanpulse.presentation.R
 import com.aos.fanpulse.presentation.artist.formatPublishedAt
+import com.aos.fanpulse.presentation.common.CardSpacing
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
+import com.aos.fanpulse.presentation.common.FeedCardShape
+import com.aos.fanpulse.presentation.common.ScreenPadding
 import com.aos.fanpulse.presentation.search.SearchViewModel.RecentSearchTag
 import org.orbitmvi.orbit.compose.collectAsState
-import org.orbitmvi.orbit.compose.collectSideEffect
 
 @Composable
 fun SearchScreen(
@@ -61,110 +67,142 @@ fun SearchScreen(
 ) {
 
     val state by viewModel.collectAsState()
+    SearchContent(
+        state = state,
+        onBackClick = onBackClick,
+        onSearch = viewModel::getSearchResult,
+        onSearchCleared = viewModel::clearSearch,
+        onDeleteAll = { viewModel.deleteAllRecentSearch() },
+        onDeleteTag = { viewModel.deleteRecentSearch(it) },
+        goNewsScreen = goNewsScreen,
+        goLiveScreen = goLiveScreen
+    )
+}
 
-    viewModel.collectSideEffect { sideEffect ->
-        when (sideEffect) {
-            is SearchContract.SideEffect.ShowToast -> {}
-        }
-    }
-
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SearchContent(
+    state: SearchContract.SearchState,
+    onBackClick: () -> Unit,
+    onSearch: (String) -> Unit,
+    onSearchCleared: () -> Unit,
+    onDeleteAll: () -> Unit,
+    onDeleteTag: (RecentSearchTag) -> Unit,
+    goNewsScreen: (String) -> Unit,
+    goLiveScreen: (String) -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.White)
-            .padding(16.dp)
+            .background(MaterialTheme.colorScheme.surface)
     ) {
 
         CommonTopAppBar(
-            setBackground = 1,
             isActiveLeftBack = true,
-            onLeftBack = { onBackClick() },
-            isActiveRightSearch = true,
+            onLeftBack = onBackClick,
             isActiveSearchFunction = true,
-            onSearchFunction = {
-                viewModel.getSearchResult(it, 10)
-            }
+            onSearchFunction = onSearch,
+            onSearchCleared = onSearchCleared
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(CardSpacing)
         ) {
-            Text(
-                text = "최근 검색어",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF1A1A1A)
-            )
-            Text(
-                text = "전체 삭제",
-                fontSize = 14.sp,
-                color = Color(0xFF999999),
-                modifier = Modifier.clickable {
-                    viewModel.deleteAllRecentSearch()
-                }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            state.recentSearchTags.forEach { tag ->
-                SearchChip(
-                    tag = tag,
-                    onRemove = {
-                        viewModel.deleteRecentSearch(it)
-                    }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFFF8F8F8), RoundedCornerShape(12.dp))
-                .padding(16.dp)
-        ) {
-            Column {
-                Text(
-                    text = "인기 검색어",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1A1A1A)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                state.popularSearches.forEachIndexed { index, search ->
-                    PopularSearchItem(search = search)
-                    if (index != state.popularSearches.lastIndex) {
-                        Spacer(modifier = Modifier.height(12.dp))
+            when {
+                state.isLoading -> item {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
                 }
+                state.errorMessage != null -> item {
+                    Text(state.errorMessage.orEmpty())
+                }
+                state.query.isNotEmpty() && state.newsItems.isEmpty() && state.liveItems.isEmpty() -> item {
+                    Text(uiText("검색 결과가 없습니다.", "No results."))
+                }
+                state.query.isEmpty() -> item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = uiText("최근 검색어", "Recent searches"),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = uiText("전체 삭제", "Clear all"),
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.clickable(onClick = onDeleteAll)
+                        )
+                    }
+
+                    if (state.recentSearchTags.isEmpty()) {
+                        Text(
+                            uiText("최근 검색어가 없습니다.", "No recent searches."),
+                            modifier = Modifier.padding(top = 12.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 14.sp
+                        )
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(top = if (state.recentSearchTags.isEmpty()) 0.dp else 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        state.recentSearchTags.forEach { tag ->
+                            SearchChip(
+                                tag = tag,
+                                onRemove = onDeleteTag
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceContainer, FeedCardShape)
+                            .padding(16.dp)
+                    ) {
+                        Column {
+                            Text(
+                                text = uiText("인기 검색어", "Popular searches"),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            state.popularSearches.forEachIndexed { index, search ->
+                                PopularSearchItem(search = search)
+                                if (index != state.popularSearches.lastIndex) {
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                }
+                            }
+                        }
+                    }
+                }
             }
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        LazyColumn {
             if (state.newsItems.isNotEmpty()){
                 item {
                     Text(
-                        text = "뉴스",
+                        text = uiText("뉴스", "News"),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1A1A1A)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
-            itemsIndexed(state.newsItems){ index, item ->
+            items(state.newsItems) { item ->
                 NewsItemCard(item){
                     goNewsScreen(it)
                 }
@@ -172,15 +210,15 @@ fun SearchScreen(
             if (state.liveItems.isNotEmpty()){
                 item {
                     Text(
-                        text = "라이브",
+                        text = uiText("라이브", "Live"),
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF1A1A1A)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            itemsIndexed(state.liveItems) { index, item ->
+            items(state.liveItems) { item ->
                 LiveItemCard(item){
                     goLiveScreen(it)
                 }
@@ -197,8 +235,8 @@ fun SearchChip(
     Surface(
         modifier = Modifier.wrapContentSize(),
         shape = RoundedCornerShape(18.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Color(0xFFE0E0E0))
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Row(
             modifier = Modifier
@@ -211,20 +249,20 @@ fun SearchChip(
                 painter = painterResource(id = R.drawable.icon_clock),
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = Color.Gray
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Text(
                 text = tag.text,
                 fontSize = 14.sp,
-                color = Color(0xFF333333),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
 
             Icon(
                 painter = painterResource(id = R.drawable.icon_close),
-                contentDescription = "Remove",
-                tint = Color(0xFF999999),
+                contentDescription = uiText("검색어 삭제", "Clear search"),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(16.dp)
                     .clip(CircleShape)
@@ -240,13 +278,8 @@ fun PopularSearchItem(search: SearchViewModel.PopularSearch) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
     ) {
-        val rankColor = when (search.rank) {
-            1 -> Color(0xFFB794F6)
-            2 -> Color(0xFFEC4899)
-            3 -> Color(0xFF8B5CF6)
-            4 -> Color(0xFF7C3AED)
-            else -> Color(0xFF999999)
-        }
+        val rankColor = if (search.rank <= 3) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant
 
         Text(
             text = search.rank.toString(),
@@ -261,7 +294,7 @@ fun PopularSearchItem(search: SearchViewModel.PopularSearch) {
         Text(
             text = search.text,
             fontSize = 15.sp,
-            color = Color(0xFF333333)
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -274,11 +307,10 @@ fun LiveItemCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
             .clickable { onLiveClick(liveItem.id) },
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = FeedCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -288,10 +320,10 @@ fun LiveItemCard(
         ) {
 
             AsyncImage(
-                model = liveItem.thumbnailUrl ,
-                contentDescription = "News Thumbnail",
+                model = liveItem.thumbnailUrl,
+                contentDescription = null,
                 modifier = Modifier
-                    .size(100.dp)
+                    .size(88.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color.LightGray),
                 contentScale = ContentScale.Crop
@@ -325,33 +357,19 @@ fun LiveItemCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        color = Color.Black,
+                        color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = liveItem.artistName,
-                        fontSize = 12.sp,
-                        color = Color.Gray
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .size(2.dp)
-                            .background(Color.Gray, shape = CircleShape)
-                    )
-
-                    Text(
-                        text = formatPublishedAt(liveItem.scheduledAt.toString()), // 시간 포맷팅 함수 필요
-                        fontSize = 12.sp,
-                        color = Color.Gray
-                    )
-                }
+                val date = liveItem.scheduledAt?.takeIf { it.isNotBlank() }?.let(::formatPublishedAt)
+                Text(
+                    text = listOfNotNull(liveItem.artistName, date).joinToString(" · "),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -365,11 +383,10 @@ fun NewsItemCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
             .clickable { onNewsClick(newsItem.id) },
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        shape = FeedCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
             modifier = Modifier
@@ -391,7 +408,7 @@ fun NewsItemCard(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        color = Color.Black,
+                        color = MaterialTheme.colorScheme.onSurface,
                         lineHeight = 20.sp
                     )
                 }
@@ -403,19 +420,19 @@ fun NewsItemCard(
                     Text(
                         text = newsItem.sourceName ?: "Unknown",
                         fontSize = 12.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Box(
                         modifier = Modifier
                             .size(2.dp)
-                            .background(Color.Gray, shape = CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant, shape = CircleShape)
                     )
 
                     Text(
                         text = formatPublishedAt(newsItem.publishedAt), // 시간 포맷팅 함수 필요
                         fontSize = 12.sp,
-                        color = Color.Gray
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -426,5 +443,9 @@ fun NewsItemCard(
 @Preview(showBackground = true)
 @Composable
 fun SearchScreenPreview() {
-    SearchScreen()
+    SearchContent(
+        state = SearchContract.SearchState(),
+        onBackClick = {}, onSearch = {}, onSearchCleared = {},
+        onDeleteAll = {}, onDeleteTag = {}, goNewsScreen = {}, goLiveScreen = {}
+    )
 }

@@ -1,12 +1,12 @@
 package com.aos.fanpulse.presentation.news
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
+import com.aos.fanpulse.domain.repository.CommentsUnavailableException
 import com.aos.fanpulse.domain.usecase.CreateCommentUseCase
 import com.aos.fanpulse.domain.usecase.GetNewsDetailUseCase
 import com.aos.fanpulse.domain.usecase.GetNewsListUseCase
-import com.aos.fanpulse.presentation.BuildConfig
-import com.aos.fanpulse.presentation.community.CommunityDetailContract
+import com.aos.fanpulse.domain.usecase.GetCommentsUseCase
+import com.aos.fanpulse.presentation.common.submissionMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import org.orbitmvi.orbit.Container
 import org.orbitmvi.orbit.ContainerHost
@@ -17,6 +17,7 @@ import javax.inject.Inject
 class NewsDetailViewModel @Inject constructor(
     private val getNewsDetailUseCase: GetNewsDetailUseCase,
     private val getNewsListUseCase: GetNewsListUseCase,
+    private val getCommentsUseCase: GetCommentsUseCase,
     private val createCommentUseCase: CreateCommentUseCase,
 ): ContainerHost<NewsDetailContract.NewsDetailState, NewsDetailContract.SideEffect>, ViewModel(){
     override val container: Container<NewsDetailContract.NewsDetailState, NewsDetailContract.SideEffect> =
@@ -25,86 +26,72 @@ class NewsDetailViewModel @Inject constructor(
         )
 
     fun getNewsDetail(newsId: String) = intent {
+        reduce { state.copy(isLoading = true, errorMessage = null, commentsUnavailable = false) }
+
+        val news = getNewsDetailUseCase(newsId).getOrNull()
+        if (news == null) {
+            reduce {
+                state.copy(
+                    isLoading = false,
+                    newsDetail = null,
+                    relatedNewsItem = emptyList(),
+                    commentsItem = emptyList(),
+                    errorMessage = "뉴스 상세 정보를 불러오지 못했습니다."
+                )
+            }
+            return@intent
+        }
+
+        reduce {
+            state.copy(isLoading = false, newsDetail = news, isLoadingComments = true, commentsItem = emptyList())
+        }
+        val comments = getCommentsUseCase(newsId)
+        val unavailable = comments.exceptionOrNull() is CommentsUnavailableException
         reduce {
             state.copy(
-                isLoading = true,
-                errorMessage = null
+                isLoadingComments = false,
+                commentsUnavailable = unavailable,
+                commentsItem = comments.getOrNull()?.content.orEmpty()
             )
         }
-        try {
-            val detailResponse = getNewsDetailUseCase(newsId)
-//            Log.d("NewsDetailViewModel", "API 호출 결과 (Detail): ${detailResponse.isSuccess}")
-
-            if (detailResponse.isSuccess) {
-                val newsDetailData = detailResponse.getOrNull()
-//                Log.d("NewsDetailViewModel", "API 호출 결과 (Detail): ${newsDetailData}")
-                if (newsDetailData != null) {
-                    val relatedResponse = getNewsListUseCase(newsDetailData.artistId)
-//                    Log.d("NewsDetailViewModel", "API 호출 결과 (Related): ${relatedResponse}")
-
-                    val relatedNewsData = if (relatedResponse.isSuccess) {
-                        relatedResponse.getOrNull()?.content ?: emptyList()
-                    } else {
-                        emptyList()
-                    }
-
-                    reduce {
-                        state.copy(
-                            isLoading = false,
-                            newsDetail = newsDetailData,
-                            relatedNewsItem = relatedNewsData
-                        )
-                    }
-                } else {
-                    handleErrorState("뉴스 상세 정보가 비어있습니다.")
-                }
-            } else {
-                handleErrorState("뉴스 상세 정보를 불러오지 못했습니다.")
-            }
-        } catch (e: Exception) {
-            handleErrorState("네트워크 연결 상태를 확인해주세요.")
+        if (comments.isFailure && !unavailable) {
+            postSideEffect(NewsDetailContract.SideEffect.ShowToast("댓글을 불러오지 못했습니다."))
         }
+        val related = getNewsListUseCase(news.artistId).getOrNull()?.content.orEmpty()
+        reduce { state.copy(relatedNewsItem = related) }
     }
+
     fun updateCommentInput(text: String) = intent {
         reduce { state.copy(commentInput = text) }
     }
 
-    fun submitComment(postId: String) = intent {
-        if (state.commentInput.isBlank()) return@intent
+    fun submitComment(newsId: String) = intent {
+        val draft = state.commentInput
+        if (state.isLoading || state.isLoadingComments || state.commentsUnavailable ||
+            state.isSubmittingComment || draft.isBlank()
+        ) return@intent
 
-        reduce { state.copy(isLoading = true) }
+        reduce { state.copy(isSubmittingComment = true) }
 
-
-        createCommentUseCase(
-            postId = postId, content = state.commentInput
-        ).onSuccess {
-            reduce { state.copy(commentInput = "") }
-            postSideEffect(NewsDetailContract.SideEffect.ShowToast("댓글이 등록되었습니다."))
+        createCommentUseCase(postId = newsId, content = draft).onSuccess { comment ->
+            reduce {
+                state.copy(
+                    commentInput = if (state.commentInput == draft) "" else state.commentInput,
+                    commentsItem = if (comment.status == "APPROVED") {
+                        listOf(comment) + state.commentsItem.filterNot { it.id == comment.id }
+                    } else {
+                        state.commentsItem
+                    }
+                )
+            }
+            postSideEffect(NewsDetailContract.SideEffect.ShowToast(comment.submissionMessage()))
         }.onFailure { exception ->
-            reduce { state.copy(isLoading = false) }
-            postSideEffect(NewsDetailContract.SideEffect.ShowToast("댓글 등록 실패: ${exception.message}"))
-        }
-        reduce { state.copy(commentInput = "", isLoading = false) }
-    }
-    private fun handleErrorState(message: String) = intent {
-        if (BuildConfig.DEBUG) {
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    errorMessage = "[Debug] $message",
-//                    newsDetail = newsDetailDummyList.firstOrNull(),
-//                    relatedNewsItem = newsItemDummyList
-                )
-            }
-        } else {
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    errorMessage = message,
-                    newsDetail = null,
-                    relatedNewsItem = emptyList()
-                )
+            if (exception is CommentsUnavailableException) {
+                reduce { state.copy(commentsUnavailable = true) }
+            } else {
+                postSideEffect(NewsDetailContract.SideEffect.ShowToast("댓글 등록에 실패했습니다. 다시 시도해 주세요."))
             }
         }
+        reduce { state.copy(isSubmittingComment = false) }
     }
 }

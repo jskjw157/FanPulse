@@ -1,5 +1,6 @@
 package com.aos.fanpulse.presentation.community
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,18 +28,18 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -53,6 +55,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -70,13 +73,15 @@ import coil.compose.AsyncImage
 import com.aos.fanpulse.domain.model.Artist
 import com.aos.fanpulse.presentation.R
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
+import com.aos.fanpulse.presentation.common.ScreenPadding
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
 @Composable
 fun CommunityPostScreen(
     onBackClick: () -> Unit = {},
-    viewModel: CommunityPostViewModel = hiltViewModel()
+    viewModel: CommunityPostViewModel = hiltViewModel(),
+    onPostCreated: () -> Unit = onBackClick
 ) {
     val state by viewModel.collectAsState()
     val context = LocalContext.current
@@ -87,24 +92,26 @@ fun CommunityPostScreen(
                 Toast.makeText(context, sideEffect.message, Toast.LENGTH_SHORT).show()
             }
             is CommunityPostContract.SideEffect.NavigateBack -> {
-                onBackClick()
+                onPostCreated()
             }
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column (modifier = Modifier
-            .fillMaxSize()
-            .background(color = colorResource(R.color.white))
-        ){
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Column(Modifier.fillMaxSize()) {
             CommonTopAppBar(
                 isActiveLeftTextTitle = true,
-                leftTextTitle = "취소",
+                leftTextTitle = uiText("취소", "Cancel"),
                 onLeftTextTitle = { onBackClick() },
                 isActiveCenterTextTitle = true,
-                centerTextTitle = "게시글 작성",
+                centerTextTitle = uiText("게시글 작성", "New post"),
                 isActiveRightTextTitle = true,
-                rightTextTitle = "게시",
+                rightTextTitle = uiText("게시", "Publish"),
+                rightTextEnabled = !state.isLoading && state.content.isNotBlank(),
                 onRightTextTitle = {
                     viewModel.createPost(state.selectedArtist?.name ?: "All")
                 },
@@ -112,14 +119,14 @@ fun CommunityPostScreen(
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(ScreenPadding),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
-                        Text(text = "아티스트 선택 *")
+                        Text(text = uiText("아티스트 선택 *", "Select artist *"))
                         Spacer(Modifier.height(12.dp))
                     }
                 }
@@ -138,7 +145,7 @@ fun CommunityPostScreen(
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column {
                         Spacer(Modifier.height(16.dp))
-                        Text(text = "내용 *")
+                        Text(text = uiText("내용 *", "Content *"))
                         Spacer(Modifier.height(12.dp))
 
                         LimitedTextField(
@@ -147,7 +154,7 @@ fun CommunityPostScreen(
                         )
 
                         Spacer(Modifier.height(16.dp))
-                        Text(text = "이미지 첨부")
+                        Text(text = uiText("이미지 첨부", "Attach image"))
                         Spacer(Modifier.height(12.dp))
 
                         if (state.selectedImages.isNotEmpty()) {
@@ -175,7 +182,7 @@ fun CommunityPostScreen(
                                                 .size(24.dp)
                                                 .background(Color.Black.copy(alpha = 0.5f), CircleShape)
                                         ) {
-                                            Icon(Icons.Default.Close, contentDescription = "삭제", tint = Color.White, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Default.Close, contentDescription = uiText("삭제", "Delete"), tint = Color.White, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -190,7 +197,7 @@ fun CommunityPostScreen(
                         )
 
                         Spacer(Modifier.height(16.dp))
-                        Text(text = "태그 (최대 5개)")
+                        Text(text = uiText("태그 (최대 5개)", "Tags (up to 5)"))
                         Spacer(Modifier.height(12.dp))
                         TagInputSection(
                             tags = state.tags,
@@ -198,9 +205,8 @@ fun CommunityPostScreen(
                             onRemoveTag = { viewModel.removeTag(it) }
                         )
 
-                        Spacer(Modifier.height(50.dp))
-                        GuideSection()
                         Spacer(Modifier.height(24.dp))
+                        GuideSection()
                     }
                 }
             }
@@ -219,20 +225,20 @@ fun LimitedTextField(
         TextField(
             value = text,
             onValueChange = { onTextChange(it) }, // 상위로 전달
-            textStyle = TextStyle(fontSize = 16.sp, color = Color.Black),
+            textStyle = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(200.dp)
                 .clip(RoundedCornerShape(8.dp)),
             placeholder = {
                 Text(
-                    "팬 여러분과 공유하고 싶은 이야기를 작성해주세요...",
-                    style = TextStyle(fontSize = 16.sp, color = colorResource(R.color.color_text_4))
+                    uiText("팬 여러분과 공유하고 싶은 이야기를 작성해주세요...", "Share your story with other fans…"),
+                    style = TextStyle(fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 )
             },
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = Color(0xFFF3F4F6),
-                unfocusedContainerColor = Color(0xFFF3F4F6),
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent
             ),
@@ -240,7 +246,7 @@ fun LimitedTextField(
 
         Text(
             text = "${text.length} / $maxLength",
-            color = if (text.length >= maxLength) Color.Red else Color.Gray,
+            color = if (text.length >= maxLength) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -255,11 +261,16 @@ fun ImageUploadSection(
     currentImageCount: Int,
     onImagesSelected: (List<Uri>) -> Unit
 ) {
-    val maxSelection = 5 - currentImageCount
+    val remainingSlots = 5 - currentImageCount
+    if (remainingSlots <= 0) return
 
+    val singlePhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri -> uri?.let { onImagesSelected(listOf(it)) } }
+    )
     val multiplePhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(
-            maxItems = if (maxSelection > 0) maxSelection else 1
+            maxItems = remainingSlots.coerceAtLeast(2)
         ),
         onResult = { uris ->
             if (uris.isNotEmpty()) {
@@ -272,15 +283,13 @@ fun ImageUploadSection(
         width = 2f,
         pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
     )
-    val cornerColor = colorResource(R.color.color_11)
-
-    if (currentImageCount >= 5) return
+    val cornerColor = MaterialTheme.colorScheme.outlineVariant
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(128.dp)
-            .background(Color(0xFFF3F4F6), RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(12.dp))
             .drawBehind {
                 drawRoundRect(
                     color = cornerColor,
@@ -288,10 +297,13 @@ fun ImageUploadSection(
                     cornerRadius = CornerRadius(12.dp.toPx())
                 )
             }
-            .clickable(enabled = currentImageCount < 5) {
-                multiplePhotoPickerLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                )
+            .clickable {
+                val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                if (remainingSlots == 1) {
+                    singlePhotoPickerLauncher.launch(request)
+                } else {
+                    multiplePhotoPickerLauncher.launch(request)
+                }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -299,19 +311,20 @@ fun ImageUploadSection(
             Icon(
                 painter = painterResource(id = R.drawable.icon_image_add),
                 contentDescription = "Camera",
-                tint = colorResource(R.color.color_text_3),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(32.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "이미지 추가 ($currentImageCount/5)",
-                color = colorResource(R.color.color_text_3),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 14.sp
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TagInputSection(
     tags: List<String>,
@@ -333,23 +346,24 @@ fun TagInputSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             BasicTextField(
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 value = tagInput,
                 onValueChange = { tagInput = it },
                 modifier = Modifier
                     .weight(1f)
                     .height(40.dp)
-                    .background(Color(0xFFF3F4F6), RoundedCornerShape(16.dp)),
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(16.dp)),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { handleAddTag() }),
-                textStyle = TextStyle(fontSize = 14.sp, color = Color.Black),
+                textStyle = TextStyle(fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface),
                 decorationBox = { innerTextField ->
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (tagInput.isEmpty()) {
-                            Text(text = "태그 입력 후 엔터", fontSize = 14.sp, color = Color.Gray)
+                            Text(text = uiText("태그 입력 후 엔터", "Enter a tag and press return"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         innerTextField()
                     }
@@ -370,7 +384,7 @@ fun TagInputSection(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(text = "추가", fontSize = 14.sp, color = Color.White)
+                Text(text = uiText("추가", "Add"), fontSize = 14.sp, color = Color.White)
             }
         }
 
@@ -381,7 +395,7 @@ fun TagInputSection(
             tags.forEach { tag ->
                 AssistChip(
                     onClick = { onRemoveTag(tag) },
-                    label = { Text("#$tag") },
+                    label = { Text("#$tag", color = MaterialTheme.colorScheme.onSurface) },
                 )
             }
         }
@@ -394,7 +408,7 @@ fun GuideSection(){
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                color = colorResource(R.color.color_12), RoundedCornerShape(16.dp)
+                color = MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp)
             )
     ){
         Row (
@@ -404,15 +418,15 @@ fun GuideSection(){
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(
-                    text = "게시글 작성 가이드",
+                    text = uiText("게시글 작성 가이드", "Posting guidelines"),
                     fontSize = 14.sp,
-                    color = colorResource(R.color.color_text_5)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = "• 타인을 존중하는 내용을 작성해주세요\n• 욕설, 비방, 허위사실은 삭제될 수 있습니다\n• 저작권을 침해하는 콘텐츠는 게시할 수 없습니다",
                     fontSize = 12.sp,
-                    color = colorResource(R.color.color_8)
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         }
@@ -429,13 +443,13 @@ fun CommunityRadioButtonItem(
     Box(
         modifier = Modifier
             .background(
-                color = if (isSelected) colorResource(id = R.color.color_1) else colorResource(id = R.color.color_2),
+                color = if (isSelected) colorResource(id = R.color.color_1) else MaterialTheme.colorScheme.surfaceContainerHigh,
                 shape = RoundedCornerShape(100.dp)
             )
             .clickable { onClick(artist) }
     ) {
         Text(
-            color = if (isSelected) Color.White else Color.Black,
+            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
             text = artist.name,
             modifier = Modifier
                 .padding(

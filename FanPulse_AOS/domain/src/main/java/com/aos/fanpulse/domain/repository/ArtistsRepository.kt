@@ -1,10 +1,13 @@
 package com.aos.fanpulse.domain.repository
 
+import com.aos.fanpulse.domain.model.ArtistIntroduction
 import com.aos.fanpulse.domain.model.ArtistDetail
 import com.aos.fanpulse.domain.model.ArtistListResponse
 import com.aos.fanpulse.domain.model.BaseResponse
 
 interface ArtistsRepository {
+    suspend fun getPublicIntroduction(name: String): ArtistIntroduction?
+
     /**
      * 아티스트 목록 조회 (개별 파라미터 사용)
      */

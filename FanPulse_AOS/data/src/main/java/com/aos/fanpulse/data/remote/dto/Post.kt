@@ -5,7 +5,8 @@ data class PostDto(
 
     val authorId: String = "",
     val authorNickname: String = "",
-    val authorProfileImageUrl: String = "",
+    val authorProfileImageUrl: String? = null,
+    val authorProfileUrl: String? = null, // 기존 게시글의 프로필 사진
     val authorFandom: String? = null,
 
     val targetArtist: String = "",

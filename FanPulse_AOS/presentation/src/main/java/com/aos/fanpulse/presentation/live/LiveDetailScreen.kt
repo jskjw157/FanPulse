@@ -1,5 +1,6 @@
 package com.aos.fanpulse.presentation.live
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,12 +23,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Send
@@ -36,7 +39,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -55,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +71,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import com.aos.fanpulse.presentation.R
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
+import com.aos.fanpulse.presentation.common.ScreenPadding
+import java.util.Locale
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
@@ -74,8 +82,6 @@ fun LiveDetailScreen(
     liveId: String? = null,
     onBackClick: () -> Unit = {},
 ) {
-    var messageInput by remember { mutableStateOf("") }
-
     val state by viewModel.collectAsState()
     LaunchedEffect(liveId) {
         if (liveId != null) {
@@ -89,51 +95,39 @@ fun LiveDetailScreen(
         }
     }
 
+    val event = state.streamingEventDetailItem
+    if (event?.status != "LIVE" || state.isLoading || state.errorMessage != null) {
+        VodDetailContent(
+            state = state,
+            onBackClick = onBackClick,
+            onRetry = { liveId?.let { viewModel.getLiveDetail(it) } }
+        )
+        return
+    }
+
+    var messageInput by remember { mutableStateOf("") }
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.White)
     ) {
+        CommonTopAppBar(
+            isActiveLeftBack = true, onLeftBack = onBackClick,
+            isActiveCenterTextTitle = true, centerTextTitle = uiText("라이브", "Live")
+        )
         // 1. 라이브 썸네일 + 오버레이
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.5f)
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize()
-            ){
-                when {
-                    state.isLoading -> {
-                        CircularProgressIndicator()
-                    }
-                    state.streamingEventDetailItem != null -> {
-                        val streamUrl = state.streamingEventDetailItem?.streamUrl.toString()
-                        YouTubeWebPlayer(
-                            videoUrl = streamUrl,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            }
-
-            // 상단 바 (뒤로가기 / 공유 / 더보기)
-            CommonTopAppBar(
-                setBackground = 1,
-                isActiveLeftBack = true,
-                onLeftBack = { onBackClick() },
-                isActiveRightShare = true,
-                onRightShare = {}
-            )
-
-            // LIVE 배지 + 시청자 수
+            YouTubeWebPlayer(videoUrl = event.streamUrl.orEmpty(), modifier = Modifier.fillMaxSize())
 
             ViewerCount(
-                count = state.streamingEventDetailItem?.viewerCount.toString(),
+                count = String.format(Locale.KOREA, "%,d", event.viewerCount),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(end = 16.dp, top = 52.dp)
+                    .padding(end = ScreenPadding, top = 12.dp)
             )
 
             // 하단 채널 정보 + 팔로우 버튼
@@ -146,7 +140,7 @@ fun LiveDetailScreen(
                             colors = listOf(Color.Transparent, Color(0x99000000))
                         )
                     )
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = ScreenPadding, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // TODO: 채널 아바타   사용자 이미지 필요
@@ -164,13 +158,13 @@ fun LiveDetailScreen(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = state.streamingEventDetailItem?.title.toString(),
+                        text = event.title,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
                     Text(
-                        text = state.streamingEventDetailItem?.artistName.toString(),
+                        text = event.artistName,
                         color = Color(0xFFDDDDDD),
                         fontSize = 12.sp
                     )
@@ -209,6 +203,99 @@ fun LiveDetailScreen(
         )
     }
 }
+
+@Composable
+internal fun VodDetailContent(
+    state: LiveDetailContract.LiveDetailState,
+    onBackClick: () -> Unit,
+    onRetry: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val event = state.streamingEventDetailItem
+    Column(Modifier.fillMaxSize().background(colors.surface)) {
+        CommonTopAppBar(
+            isActiveLeftBack = true,
+            onLeftBack = onBackClick,
+            isActiveCenterTextTitle = true,
+            centerTextTitle = "VOD"
+        )
+        when {
+            state.isLoading || (event == null && state.errorMessage == null) -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            state.errorMessage != null || event == null -> {
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(ScreenPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(uiText("영상 정보를 불러오지 못했습니다.", "Could not load video details."), color = colors.onSurface)
+                    TextButton(onClick = onRetry) { Text(uiText("다시 시도", "Retry")) }
+                }
+            }
+            else -> {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                ) {
+                    val url = event.streamUrl
+                    if (!url.isNullOrBlank()) {
+                        YouTubeWebPlayer(
+                            videoUrl = url,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        )
+                    } else {
+                        VideoThumbnail(
+                            url = event.thumbnailUrl,
+                            status = event.status,
+                            viewerCount = 0,
+                            modifier = Modifier.fillMaxWidth(),
+                            showPlay = false
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(ScreenPadding),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            event.title,
+                            fontSize = 20.sp,
+                            lineHeight = 28.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface
+                        )
+                        if (event.artistName.isNotBlank()) {
+                            Text(event.artistName, color = colors.onSurface, fontWeight = FontWeight.Medium)
+                        }
+                        val date = videoDateLabel(event.status, event.startedAt, event.scheduledAt)
+                        val count = if (event.viewerCount > 0 && event.status != "SCHEDULED") {
+                            String.format(Locale.KOREA, "시청자 %,d명", event.viewerCount)
+                        } else null
+                        val metadata = listOfNotNull(date.takeIf { it.isNotEmpty() }, count).joinToString("  ·  ")
+                        if (metadata.isNotEmpty()) {
+                            Text(metadata, color = colors.onSurfaceVariant, fontSize = 13.sp)
+                        }
+                        if (event.streamUrl.isNullOrBlank() && event.status != "SCHEDULED") {
+                            Text(uiText("재생할 영상이 없습니다.", "No videos to play."), color = colors.onSurfaceVariant)
+                        }
+                    }
+                    event.description?.takeIf { it.isNotBlank() }?.let { description ->
+                        HorizontalDivider(Modifier.padding(horizontal = ScreenPadding))
+                        Text(
+                            description,
+                            modifier = Modifier.padding(ScreenPadding),
+                            color = colors.onSurfaceVariant,
+                            fontSize = 15.sp,
+                            lineHeight = 23.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 //  .m3u8 /OR/ .mp4
 @Composable
 fun HlsVideoPlayer(
@@ -253,7 +340,7 @@ fun YouTubeWebPlayer(
             modifier = modifier.background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
-            Text("유효하지 않은 비디오 경로입니다.", color = Color.White)
+            Text(uiText("유효하지 않은 비디오 경로입니다.", "Invalid video link."), color = Color.White)
         }
         return
     }
@@ -344,14 +431,22 @@ fun extractYouTubeVideoId(url: String): String? {
 fun ViewerCount(count: String, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .background(Color(0x99000000), RoundedCornerShape(14.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .background(Color(0xCC101018), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.icon_viewer), contentDescription = null,
                 tint = Color.White, modifier = Modifier.size(14.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text(count, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(
+                count,
+                color = Color.White,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -410,7 +505,7 @@ fun ChatSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = ScreenPadding, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -431,7 +526,7 @@ fun ChatSection(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(bottom = 8.dp)
         ) {
@@ -500,7 +595,7 @@ fun ChatInputBar(
             .fillMaxWidth()
             .background(Color.White)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = ScreenPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         TextField(
@@ -508,10 +603,12 @@ fun ChatInputBar(
             onValueChange = onValueChange,
             modifier = Modifier.weight(1f),
             placeholder = {
-                Text("메시지를 입력하세요...", color = Color(0xFFBBBBBB), fontSize = 14.sp)
+                Text(uiText("메시지를 입력하세요...", "Enter a message…"), color = Color(0xFFBBBBBB), fontSize = 14.sp)
             },
             colors = TextFieldDefaults.colors(
-                focusedContainerColor   = colorResource(R.color.color_16),
+                focusedTextColor = colorResource(R.color.color_new_1),
+            unfocusedTextColor = colorResource(R.color.color_new_1),
+            focusedContainerColor   = colorResource(R.color.color_16),
                 unfocusedContainerColor = colorResource(R.color.color_16),
                 focusedIndicatorColor   = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
@@ -534,7 +631,7 @@ fun ChatInputBar(
             IconButton(onClick = onSend) {
                 Icon(
                     Icons.Outlined.Send,
-                    contentDescription = "전송",
+                    contentDescription = uiText("전송", "Send"),
                     tint = Color.White,
                     modifier = Modifier.size(20.dp)
                 )

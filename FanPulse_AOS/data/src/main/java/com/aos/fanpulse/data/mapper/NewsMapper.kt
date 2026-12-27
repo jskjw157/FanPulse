@@ -41,7 +41,7 @@ internal fun DataNewsDetail.toDomain(): DomainNewsDetail {
 internal fun DataNewsListResponse.toDomain(): DomainNewsListResponse {
     return DomainNewsListResponse(
 
-        content = this.content.map { it.toDomain() },
+        content = checkNotNull(content) { "뉴스 응답에 기사 목록이 없습니다." }.map { it.toDomain() },
         totalElements = this.totalElements,
         page = this.page,
         size = this.size,

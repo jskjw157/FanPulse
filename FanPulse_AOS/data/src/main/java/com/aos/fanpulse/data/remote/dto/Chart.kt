@@ -17,10 +17,10 @@ data class ChartEntry(
     val artistId: String,           // 아티스트 ID
     val trackTitle: String?,        // 곡 제목
     val artistName: String,         // 아티스트 이름
-    val previousRank: Int,          // 이전 순위
+    val previousRank: Int?,          // 이전 순위
     val peakRank: Int,              // 최고 순위
     val weeksOnChart: Int,          // 차트 진입 주차
-    val rankChange: Int,            // 순위 변동폭 (예: +2, -1)
+    val rankChange: Int?,            // 순위 변동폭 (예: +2, -1)
     val isNew: Boolean              // 신규 진입 여부
 )
 

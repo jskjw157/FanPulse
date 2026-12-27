@@ -1,13 +1,12 @@
 package com.aos.fanpulse.presentation.home
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -16,29 +15,27 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -50,28 +47,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import coil.compose.AsyncImage
-import com.aos.fanpulse.domain.model.ChartTrack
 import com.aos.fanpulse.domain.model.NewsDetail
 import com.aos.fanpulse.domain.model.Post
+import com.aos.fanpulse.presentation.community.RefreshChangedPosts
 import com.aos.fanpulse.domain.model.StreamingEventItem
-import com.aos.fanpulse.domain.model.StreamingEventSimpleItem
 import com.aos.fanpulse.presentation.R
+import com.aos.fanpulse.presentation.artist.formatPublishedAt
+import com.aos.fanpulse.presentation.chart.ChartSongItem
+import com.aos.fanpulse.presentation.common.CardSpacing
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
+import com.aos.fanpulse.presentation.common.FeedCardShape
+import com.aos.fanpulse.presentation.common.MediaArtwork
+import com.aos.fanpulse.presentation.common.ScreenPadding
+import com.aos.fanpulse.presentation.live.VideoThumbnail
+import com.aos.fanpulse.presentation.live.subtitle
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
@@ -97,9 +98,11 @@ fun HomeScreen(
     goSupportScreen: () -> Unit = {},
     goLiveScreen:() -> Unit = {},
     goLiveDetailScreen:(String) -> Unit = {},
+    postsRevision: Int = 0,
 ) {
 
     val state by viewModel.collectAsState()
+    RefreshChangedPosts(postsRevision) { viewModel.refreshPosts() }
 
     viewModel.collectSideEffect { sideEffect ->
         when (sideEffect) {
@@ -167,247 +170,81 @@ fun HomeScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(colorResource(id = R.color.color_12)),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = 16.dp,
-                        end = 16.dp,
-                        bottom = 16.dp
-                    )
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentPadding = PaddingValues(ScreenPadding)
                 ) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .height(192.dp)
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp)),
-                        ) {
-                            if (state.newsItem.isNotEmpty()) {
-                                AsyncImage(
-                                    model = state.newsItem.firstOrNull()?.thumbnailUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop,
-                                    placeholder = painterResource(id = R.drawable.fanpulse_placeholder),
-                                    error = painterResource(id = R.drawable.fanpulse_placeholder)
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .padding(20.dp)
-                                ) {
-                                    Text(
-                                        modifier = Modifier,
-                                        text = state.newsItem.firstOrNull()?.title ?: "",
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        fontSize = 24.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.SansSerif,
-                                        color = Color.White,
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        modifier = Modifier,
-                                        text = state.newsItem.firstOrNull()?.content ?: "",
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Normal,
-                                        fontFamily = FontFamily.SansSerif,
-                                        color = Color.White,
-                                    )
-                                }
-                            }
+                    state.errorMessage?.let { message ->
+                        item { Text(message, modifier = Modifier.padding(vertical = 8.dp)) }
+                    }
+                    state.newsItem.firstOrNull()?.let { headline ->
+                        item {
+                            HeadlineCard(headline) { viewModel.goNewsDetailScreen(headline.id) }
                         }
                     }
-
-                    //  최신 뉴스
                     item {
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 4.dp, vertical = 8.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { viewModel.goNewsScreen() }
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        painter = painterResource(id = R.drawable.icon_news),
-                                        contentDescription = "뉴스 아이콘",
-                                        modifier = Modifier.size(20.dp),
-                                        tint = Color.Unspecified
-                                    )
-
-                                    Spacer(Modifier.width(8.dp))
-
-                                    Text(
-                                        text = "최신 뉴스",
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.Black,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = Color.LightGray.copy(alpha = 0.5f),
-                                    thickness = 1.dp
-                                )
-
-                                Column(
-                                    modifier = Modifier.padding(bottom = 8.dp)
-                                ) {
-                                    state.newsItem.drop(1).forEach { item ->
-                                        LatestNewsItem(item) {
-                                            viewModel.goNewsDetailScreen(it)
+                        HomeSectionHeader(uiText("최신 뉴스", "Latest news"), uiText("전체보기", "View all")) { viewModel.goNewsScreen() }
+                        if (state.newsItem.size > 1) {
+                            Surface(shape = FeedCardShape, color = MaterialTheme.colorScheme.surfaceContainer) {
+                                Column {
+                                    state.newsItem.drop(1).forEachIndexed { index, item ->
+                                        if (index > 0) {
+                                            HorizontalDivider(
+                                                Modifier.padding(horizontal = ScreenPadding),
+                                                color = MaterialTheme.colorScheme.outlineVariant
+                                            )
                                         }
+                                        LatestNewsItem(item) { viewModel.goNewsDetailScreen(it) }
                                     }
                                 }
                             }
+                        } else if (!state.isLoading) {
+                            Text(uiText("추가 뉴스가 없습니다.", "No more news."), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
 
-                    //  라이브 스크린
                     item {
-                        Column(
-                            modifier = Modifier
-                        ) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Row(
-                                modifier = Modifier.padding(
-                                    end = 16.dp
-                                )
-                            ) {
-                                Text(
-                                    modifier = Modifier,
-                                    text = "VOD",
-                                    textAlign = TextAlign.Center,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    fontFamily = FontFamily.SansSerif,
-                                    color = Color.Black,
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    modifier = Modifier.clickable{
-                                        viewModel.goLiveScreen()
-                                    },
-                                    text = "View All",
-                                    textAlign = TextAlign.Center,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    fontFamily = FontFamily.SansSerif,
-                                    color = colorResource(id = R.color.color_1),
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                contentPadding = PaddingValues(horizontal = 4.dp)
-                            ) {
-                                items(state.streamingEventItem) { item ->
-                                    LiveNowItem(item){
-                                        viewModel.goLiveDetailScreen(it)
-                                    }
-                                }
+                        HomeSectionHeader("VOD", uiText("전체보기", "View all")) { viewModel.goLiveScreen() }
+                        if (!state.isLoading && state.streamingEventItem.isEmpty()) {
+                            Text(uiText("표시할 영상이 없습니다.", "No videos available."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(CardSpacing)) {
+                            items(state.streamingEventItem) { item ->
+                                LiveNowItem(item) { viewModel.goLiveDetailScreen(it) }
                             }
                         }
                     }
 
-                    //  인기 게시글
                     item {
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Row(
-                                modifier = Modifier.padding(
-                                    end = 16.dp
-                                )
-                            ) {
-                                Text(
-                                    modifier = Modifier,
-                                    text = "인기 게시글",
-                                    textAlign = TextAlign.Center,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    fontFamily = FontFamily.SansSerif,
-                                    color = Color.Black,
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    modifier = Modifier.clickable{
-                                        viewModel.goCommunityScreen()
-                                    },
-                                    text = "더보기",
-                                    textAlign = TextAlign.Center,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    fontFamily = FontFamily.SansSerif,
-                                    color = colorResource(id = R.color.color_1),
-                                )
+                        HomeSectionHeader(uiText("인기 게시글", "Popular posts"), uiText("전체보기", "View all")) { viewModel.goCommunityScreen() }
+                        if (!state.isLoading && state.posts.isEmpty()) {
+                            Text(uiText("아직 게시글이 없습니다.", "No posts yet."), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(CardSpacing)) {
+                            state.posts.take(3).forEach { post ->
+                                SetPopularPostItem(post) { viewModel.goCommunityDetailScreen(post.id) }
                             }
                         }
                     }
-                    itemsIndexed(state.posts) { index, item ->
-                        if (index < 3) SetPopularPostItem(post = item){
-                            viewModel.goCommunityDetailScreen(item.id)
-                        }
-                    }
 
-                    //  실시간 차트
                     item {
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Row(
-                                modifier = Modifier.padding(
-                                    end = 16.dp
-                                )
-                            ) {
-                                Text(
-                                    modifier = Modifier,
-                                    text = "실시간 차트",
-                                    textAlign = TextAlign.Center,
-                                    fontSize = 18.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    fontFamily = FontFamily.SansSerif,
-                                    color = Color.Black,
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                Text(
-                                    modifier = Modifier.clickable{
-                                        viewModel.goChartScreen()
-                                    },
-                                    text = "전체보기",
-                                    textAlign = TextAlign.Center,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    fontFamily = FontFamily.SansSerif,
-                                    color = colorResource(id = R.color.color_1),
-                                )
-                            }
-                            Spacer((Modifier.height(12.dp)))
-                        }
+                        HomeSectionHeader(uiText("한국 인기 차트", "Top charts in Korea"), uiText("전체보기", "View all")) { viewModel.goChartScreen() }
+                        Text("Apple Music · TOP 5", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        Spacer(Modifier.height(4.dp))
                     }
 
-                    itemsIndexed(state.chartTracks) { index, item ->
-                        SetRealTimeChartItem(
-                            rank = index + 1,
-                            item = item
-                        )
+                    if (state.chartUnavailable) {
+                        item {
+                            Text(
+                                if (state.chartTracks.isEmpty()) uiText("지금은 차트를 불러올 수 없습니다.", "Charts are unavailable right now.")
+                                else uiText("차트를 갱신하지 못해 이전 순위를 표시합니다.", "Refresh failed. Showing previous rankings."),
+                                modifier = Modifier.padding(bottom = 8.dp)
+                            )
+                        }
+                    } else if (!state.isLoading && state.chartTracks.isEmpty()) {
+                        item { Text(uiText("표시할 차트가 없습니다.", "No charts available.")) }
+                    }
+                    items(state.chartTracks, key = { it.rank }) { track ->
+                        ChartSongItem(track, modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }
             }
@@ -506,7 +343,7 @@ fun RightDrawer(
             modifier = Modifier
                 .width(drawerWidth)
                 .fillMaxHeight(),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 16.dp
         ) {
             Column(
@@ -514,12 +351,10 @@ fun RightDrawer(
             ) {
                 CommonTopAppBar(
                     isActiveLeftTextTitle = true,
-                    leftTextTitle = "메뉴",
+                    leftTextTitle = uiText("메뉴", "Menu"),
                     isActiveRightClose = true,
                     onRightClose = { onDismiss() },
                 )
-
-                Divider(color = Color.LightGray.copy(alpha = 0.3f))
 
                 // Menu Items
                 Column(
@@ -530,7 +365,16 @@ fun RightDrawer(
                     viewModel.setDrawerMenuItems().forEach { item ->
                         DrawerMenuItem(
                             iconRes = item.iconRes,
-                            text = item.text,
+                            text = uiText(item.text, when (item.id) {
+                                "artist" -> "Artists"
+                                "chart" -> "Charts"
+                                "news" -> "News"
+                                "favorites" -> "Favorites"
+                                "saved" -> "Saved"
+                                "settings" -> "Settings"
+                                "customer_service" -> "Help center"
+                                else -> item.text
+                            }),
                             onClick = { onMenuItemClick(item.id) }
                         )
                     }
@@ -555,7 +399,7 @@ fun DrawerMenuItem(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = ScreenPadding, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -568,7 +412,7 @@ fun DrawerMenuItem(
             Text(
                 text = text,
                 fontSize = 16.sp,
-                color = Color.Black,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Normal,
                 fontFamily = FontFamily.SansSerif
             )
@@ -577,49 +421,90 @@ fun DrawerMenuItem(
 }
 
 @Composable
-fun LatestNewsItem(
-    newsDetail :NewsDetail,
-    goNewsDetail : (String) -> Unit
-){
-    Row(
-        modifier = Modifier
-            .padding(16.dp)
-            .clickable {
-                goNewsDetail(newsDetail.id)
+internal fun HeadlineCard(headline: NewsDetail, onOpen: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().heightIn(min = 192.dp)
+            .clip(FeedCardShape).clickable(onClick = onOpen),
+        contentAlignment = Alignment.BottomStart
+    ) {
+        MediaArtwork(headline.thumbnailUrl, Modifier.matchParentSize())
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(listOf(Color.Transparent, Color(0x7A120B20), Color(0xF0120B20)))
+            )
+        )
+        Text(
+            uiText("주요 뉴스", "Featured news"),
+            modifier = Modifier.align(Alignment.TopStart).padding(16.dp)
+                .background(Color(0x990E0922), RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            color = Color.White, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold
+        )
+        Column(
+            Modifier.padding(top = 64.dp).padding(horizontal = ScreenPadding).padding(bottom = ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                headline.title, color = Color.White, fontSize = 20.sp, lineHeight = 27.sp,
+                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
+            )
+            val source = listOfNotNull(headline.sourceName, formatPublishedAt(headline.publishedAt))
+                .filter { it.isNotBlank() }.joinToString("  ·  ")
+            if (source.isNotEmpty()) {
+                Text(source, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+    }
+}
+
+@Composable
+internal fun HomeSectionHeader(title: String, action: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            modifier = Modifier,
-            text = newsDetail.category,
-            textAlign = TextAlign.Center,
+            text = title,
+            modifier = Modifier.weight(1f),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Normal,
-            fontFamily = FontFamily.SansSerif,
-            color = colorResource(id = R.color.color_1),
+            overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.width(8.dp))
+        Box(
+            modifier = Modifier.heightIn(min = 48.dp).clickable(onClick = onClick),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Text(action, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+fun LatestNewsItem(newsDetail: NewsDetail, goNewsDetail: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clickable { goNewsDetail(newsDetail.id) }
+            .padding(horizontal = ScreenPadding, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
         Text(
-            modifier = Modifier,
-            text = newsDetail.title,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Normal,
-            fontFamily = FontFamily.SansSerif,
-            color = Color.Black,
+            newsDetail.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
+            fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
         )
-        Spacer(modifier = Modifier.weight(1f))
-        Text(
-            modifier = Modifier,
-            text = newsDetail.publishedAt,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Normal,
-            fontFamily = FontFamily.SansSerif,
-            color = colorResource(id = R.color.color_text_4),
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (newsDetail.category.isNotBlank()) {
+                Text(
+                    newsDetail.category, color = MaterialTheme.colorScheme.primary,
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.widthIn(max = 135.dp), maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                formatPublishedAt(newsDetail.publishedAt),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -631,63 +516,41 @@ fun LiveNowItem(
     Column(
         modifier = Modifier
             .width(260.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(FeedCardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable { goLiveDetail(streamingEventItem.id) }
-            .padding(bottom = 8.dp)
+            .padding(bottom = 12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-        ) {
-            AsyncImage(
-                model = streamingEventItem.thumbnailUrl,
-                contentDescription = "라이브 썸네일",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-                placeholder = painterResource(id = R.drawable.fanpulse_placeholder),
-                error = painterResource(id = R.drawable.fanpulse_placeholder)
-            )
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(8.dp)
-                    .background(
-                        color = Color.Black.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(4.dp)
-                    )
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.icon_watch),
-                    contentDescription = "시청자 수",
-                    tint = Color.White,
-                    modifier = Modifier.size(12.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = streamingEventItem.viewerCount.toString(),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
+        VideoThumbnail(
+            streamingEventItem.thumbnailUrl,
+            streamingEventItem.status,
+            streamingEventItem.viewerCount,
+            Modifier.fillMaxWidth(),
+            showPlay = true
+        )
+        Spacer(Modifier.height(8.dp))
         Text(
             text = streamingEventItem.title,
-            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp),
+            minLines = 2,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             fontSize = 15.sp,
+            lineHeight = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = Color.Black,
-            modifier = Modifier.padding(horizontal = 4.dp)
+            color = MaterialTheme.colorScheme.onSurface
         )
+        val subtitle = streamingEventItem.subtitle()
+        if (subtitle.isNotBlank()) {
+            Text(
+                text = subtitle,
+                modifier = Modifier.padding(horizontal = 12.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -699,11 +562,9 @@ fun SetPopularPostItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 6.dp)
             .clickable { goCommunityDetailScreen() },
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        shape = FeedCardShape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Row(
             modifier = Modifier
@@ -711,19 +572,13 @@ fun SetPopularPostItem(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (post.imageUrls.isNotEmpty()) {
-                AsyncImage(
-                    model = post.imageUrls[0],
-                    contentDescription = "썸네일",
-                    placeholder = painterResource(id = R.drawable.fanpulse_placeholder),
-                    error = painterResource(id = R.drawable.fanpulse_placeholder),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                )
-                Spacer(Modifier.width(16.dp))
-            }
+            val photo = post.imageUrls.firstOrNull { it.isNotBlank() }
+            MediaArtwork(
+                url = photo,
+                modifier = Modifier.size(80.dp).clip(RoundedCornerShape(8.dp)),
+                contentDescription = photo?.let { uiText("썸네일", "Thumbnail") }
+            )
+            Spacer(Modifier.width(16.dp))
 
             Column(
                 modifier = Modifier.weight(1f)
@@ -731,7 +586,7 @@ fun SetPopularPostItem(
                 Text(
                     text = post.content,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Black,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -744,7 +599,7 @@ fun SetPopularPostItem(
                 ) {
                     Text(
                         text = post.author.nickname,
-                        color = Color.DarkGray,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -753,14 +608,14 @@ fun SetPopularPostItem(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             painter = if (post.isLikedByMe) painterResource(id = R.drawable.icon_heart_ena_pre) else painterResource(id = R.drawable.icon_heart_ena_nor),
-                            contentDescription = "좋아요",
+                            contentDescription = uiText("좋아요", "Like"),
                             modifier = Modifier.size(16.dp),
-                            tint = Color.Gray
+                            tint = if (post.isLikedByMe) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = post.likeCount.toString(),
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
@@ -770,74 +625,18 @@ fun SetPopularPostItem(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             painter = painterResource(id = R.drawable.icon_chat_ena),
-                            contentDescription = "댓글",
+                            contentDescription = uiText("댓글", "Comments"),
                             modifier = Modifier.size(16.dp),
-                            tint = Color.Gray
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             text = post.commentCount.toString(),
-                            color = Color.Gray
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-fun SetRealTimeChartItem(
-    rank: Int,
-    item: ChartTrack,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "$rank",
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.width(28.dp),
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(Modifier.width(16.dp))
-
-        AsyncImage(
-            model = item.imageUrl,
-            contentDescription = "앨범 커버 이미지",
-            placeholder = painterResource(id = R.drawable.fanpulse_placeholder),
-            error = painterResource(id = R.drawable.fanpulse_placeholder),
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(52.dp) // 정사각형 크기
-                .clip(RoundedCornerShape(8.dp))
-        )
-
-        Spacer(Modifier.width(16.dp))
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-
-            Text(
-                text = item.title,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(Modifier.height(4.dp))
-
-            Text(
-                text = item.artistName,
-                color = Color.Gray,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }

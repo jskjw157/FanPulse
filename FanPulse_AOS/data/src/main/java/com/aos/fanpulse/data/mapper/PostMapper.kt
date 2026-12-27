@@ -11,7 +11,8 @@ fun PostDto.toDomain(isLiked: Boolean, isBookmarked: Boolean): Post {
         author = User(
             id = authorId,
             nickname = authorNickname.ifEmpty { "익명" },
-            profileImageUrl = authorProfileImageUrl.ifEmpty { null },
+            profileImageUrl = authorProfileImageUrl?.takeIf { it.isNotBlank() }
+                ?: authorProfileUrl?.takeIf { it.isNotBlank() },
             fandom = authorFandom?.ifEmpty { null }
         ),
         targetArtist = this.targetArtist,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -15,8 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -29,9 +28,9 @@ fun MessageInputBar(
     onSendClick: () -> Unit = {}
 ) {
 
+    val colors = MaterialTheme.colorScheme
     Surface(
-        tonalElevation = 8.dp,
-        color = Color.White,
+        color = colors.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -49,8 +48,12 @@ fun MessageInputBar(
                 placeholder = { Text("메시지를 입력하세요...") },
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = Color.White,
-                    focusedContainerColor = Color.White
+                    focusedTextColor = colors.onSurface,
+                    unfocusedTextColor = colors.onSurface,
+                    focusedPlaceholderColor = colors.onSurfaceVariant,
+                    unfocusedPlaceholderColor = colors.onSurfaceVariant,
+                    focusedContainerColor = colors.surface,
+                    unfocusedContainerColor = colors.surface
                 )
             )
             IconButton(
@@ -60,7 +63,7 @@ fun MessageInputBar(
                 Icon(
                     painter = painterResource(id = R.drawable.icon_send_message),
                     contentDescription = "전송",
-                    tint = Color.Unspecified
+                    tint = if (text.isNotBlank()) colors.primary else colors.onSurfaceVariant
                 )
             }
         }
