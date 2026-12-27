@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Match the login screen's primary, secondary and surface colors. -->
+    <color name="launcher_primary">#7624C9</color>
+    <color name="launcher_secondary">#BA1D64</color>
+    <color name="launcher_surface">#F7F6FA</color>
+</resources>

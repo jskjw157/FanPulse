@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import com.aos.fanpulse.domain.usecase.GetLiveEventsUseCase
 import com.aos.fanpulse.domain.usecase.GetScheduledEventsUseCase
 import com.aos.fanpulse.domain.usecase.GetStreamingEventsUseCase
-import com.aos.fanpulse.presentation.BuildConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -34,60 +33,28 @@ class LiveViewModel@Inject constructor(
             )
         }
 
-        try {
-            coroutineScope {
-                val streamEventsDeferred = async { getStreamingEventsUseCase.invoke() }
-                val scheduledEventsDeferred = async { getScheduledEventsUseCase.invoke() }
-                val liveEventsDeferred = async { getLiveEventsUseCase.invoke() }
+        coroutineScope {
+            val streamEvents = async { getStreamingEventsUseCase() }
+            val scheduledEvents = async { getScheduledEventsUseCase() }
+            val liveEvents = async { getLiveEventsUseCase() }
 
-                val streamResult = streamEventsDeferred.await()
-                val scheduledResult = scheduledEventsDeferred.await()
-                val liveResult = liveEventsDeferred.await()
+            val streamResult = streamEvents.await()
+            val scheduledResult = scheduledEvents.await()
+            val liveResult = liveEvents.await()
+            val hasVisibleError = streamResult.isFailure || liveResult.isFailure
 
-//                Log.d("LiveViewModel", "API 호출 완료 - Stream:${streamResult.isSuccess}, Scheduled:${scheduledResult.isSuccess}, Live:${liveResult.isSuccess}")
-                if (streamResult.isSuccess && scheduledResult.isSuccess && liveResult.isSuccess) {
-                    reduce {
-                        state.copy(
-                            isLoading = false,
-                            streamingEventItem = streamResult.getOrNull()?.data?.items ?: emptyList(),
-                            scheduledItem = scheduledResult.getOrNull()?.content ?: emptyList(),
-                            liveItem = liveResult.getOrNull()?.content ?: emptyList()
-                        )
-                    }
-                }else {
-                    handleErrorState("일부 데이터를 불러오지 못했습니다.")
-                }
-            }
-        } catch (e: Exception) {
-//            Log.e("LiveViewModel", "API Exception", e)
-            handleErrorState("네트워크 연결 상태를 확인해주세요.")
-        }
-    }
-    private fun handleErrorState(message: String) = intent {
-        if (BuildConfig.DEBUG) {
-            // 디버그 빌드: UI 테스트를 위해 에러 메시지와 함께 더미 데이터 제공
             reduce {
                 state.copy(
                     isLoading = false,
-                    errorMessage = "[Debug] $message",
-//                    streamingEventItem = streamingEventDummyList,
-//                    scheduledItem = streamingEventSimpleDummyList,
-//                    liveItem = streamingEventSimpleDummyList
-                )
-            }
-        } else {
-            // 릴리스 빌드: 더미 데이터 절대 노출 금지, 빈 리스트 + 에러 메시지
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    errorMessage = message,
-                    streamingEventItem = emptyList(),
-                    scheduledItem = emptyList(),
-                    liveItem = emptyList()
+                    streamingEventItem = streamResult.getOrNull()?.data?.items ?: state.streamingEventItem,
+                    scheduledItem = scheduledResult.getOrNull()?.content ?: state.scheduledItem,
+                    liveItem = liveResult.getOrNull()?.content ?: state.liveItem,
+                    errorMessage = if (hasVisibleError) "일부 방송 정보를 불러오지 못했습니다." else null
                 )
             }
         }
     }
+
     fun goLiveDetailScreen(liveId: String) = intent {
         postSideEffect(LiveContract.SideEffect.NavigateLiveDetail(liveId))
     }

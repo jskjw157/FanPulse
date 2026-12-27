@@ -1,9 +1,14 @@
 package com.aos.fanpulse.presentation
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -11,21 +16,21 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.aos.fanpulse.navigation.MainTabScreen
 import com.aos.fanpulse.navigation.NavGraph
 import androidx.navigation.NavHostController
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.aos.fanpulse.navigation.NavigationActions
+import com.aos.fanpulse.navigation.SubScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen() {
+fun MainScreen(googleWebClientId: String) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -33,16 +38,21 @@ fun MainScreen() {
     // 배경 이미지를 전체에 깔아줍니다.
     Box {
         Scaffold(
-            contentWindowInsets = WindowInsets(0, 0, 0, 0), //  edge to edge
+            contentWindowInsets = if (currentRoute == SubScreen.Login.route) {
+                // The login background extends behind the system bars.
+                WindowInsets(0, 0, 0, 0)
+            } else {
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            },
             bottomBar = {
-                val baseRoute = currentRoute?.substringBefore("?")
-                val isMainTab = MainTabScreen.tabItems.any { it.route == baseRoute }
+                val isMainTab = MainTabScreen.tabItems.any { it.route == currentRoute }
                 if (isMainTab) {
                     MyBottomNavigation(navController = navController)
                 }
             }
         ) { innerPadding ->
             NavGraph(
+                googleWebClientId = googleWebClientId,
                 innerPadding = innerPadding,
                 navController = navController
             )
@@ -53,46 +63,44 @@ fun MainScreen() {
 @Composable
 fun MyBottomNavigation(navController: NavHostController) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = navBackStackEntry?.destination
+    val currentRoute = navBackStackEntry?.destination?.route
+    val actions = NavigationActions(navController)
 
+    val colors = MaterialTheme.colorScheme
     NavigationBar(
-        containerColor = Color.White,
-        contentColor = Color.White
+        containerColor = colors.surfaceContainer,
+        tonalElevation = 0.dp
     ) {
         MainTabScreen.tabItems.forEach { screen ->
-            val isSelected = currentDestination?.hierarchy?.any {
-                it.route?.substringBefore("?") == screen.route
-            } == true
+            val isSelected = currentRoute == screen.route
 
             NavigationBarItem(
                 selected = isSelected,
-                onClick = {
-                    navController.navigate(screen.route) {
-                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+                onClick = { actions.navigateToTab(screen) },
                 icon = {
                     Icon(
                         painter = painterResource(id = screen.iconRes),
-                        contentDescription = screen.title,
-                        tint = if (isSelected) colorResource(id = R.color.color_1) else colorResource(id = R.color.color_text_3)
+                        contentDescription = null
                     )
                 },
                 label = {
                     Text(
-                        text = screen.title,
-                        fontSize = 11.sp,
-                        color = if (isSelected) colorResource(id = R.color.color_1) else colorResource(id = R.color.color_text_3)
+                        text = uiText(screen.title, when (screen) {
+                            MainTabScreen.Home -> "Home"
+                            MainTabScreen.Community -> "Community"
+                            MainTabScreen.Live -> "VOD"
+                            MainTabScreen.My -> "Me"
+                        }),
+                        fontSize = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                     )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                    indicatorColor = Color.Transparent,
-                    selectedIconColor = colorResource(id = R.color.color_1),
-                    unselectedIconColor = colorResource(id = R.color.color_text_3),
-                    selectedTextColor = colorResource(id = R.color.color_1),
-                    unselectedTextColor = colorResource(id = R.color.color_text_3)
+                    indicatorColor = colors.primaryContainer,
+                    selectedIconColor = colors.primary,
+                    unselectedIconColor = colors.onSurfaceVariant,
+                    selectedTextColor = colors.primary,
+                    unselectedTextColor = colors.onSurfaceVariant
                 )
             )
         }

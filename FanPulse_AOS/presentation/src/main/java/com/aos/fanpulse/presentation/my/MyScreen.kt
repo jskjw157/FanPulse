@@ -1,12 +1,13 @@
 package com.aos.fanpulse.presentation.my
 
 
-import androidx.compose.foundation.Image
+import com.aos.fanpulse.presentation.ui.theme.uiText
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,370 +15,139 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.paint
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import com.aos.fanpulse.presentation.R
+import com.aos.fanpulse.presentation.common.CardSpacing
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
+import com.aos.fanpulse.presentation.common.FeedCardShape
+import com.aos.fanpulse.presentation.common.ProfileAvatar
+import com.aos.fanpulse.presentation.common.ScreenPadding
+import com.aos.fanpulse.presentation.community.CommunityItem
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import org.orbitmvi.orbit.compose.collectAsState
+import org.orbitmvi.orbit.compose.collectSideEffect
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyScreen (
     viewModel: MyViewModel = hiltViewModel(),
     goSettingScreen: () -> Unit = {},
-    goSupportScreen: () -> Unit = {},
+    onProfileChanged: () -> Unit = {},
+    goPostDetailScreen: (String) -> Unit,
 ){
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .paint(
-                painter = painterResource(id = R.drawable.loginscreen_bg),
-                contentScale = ContentScale.Crop
-            )
-    ) {
+    val state by viewModel.collectAsState()
+    val context = LocalContext.current
+    var showDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) { viewModel.initMyData() }
+
+    viewModel.collectSideEffect { sideEffect ->
+        when (sideEffect) {
+            is MyContract.SideEffect.ShowToast -> {
+                Toast.makeText(context, sideEffect.message, Toast.LENGTH_SHORT).show()
+            }
+            is MyContract.SideEffect.NavigateSetting -> {
+                goSettingScreen()
+            }
+            MyContract.SideEffect.BookmarkChanged -> onProfileChanged()
+            is MyContract.SideEffect.NavigateBack -> {
+                showDialog = false
+                onProfileChanged()
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         CommonTopAppBar(
             isActiveLeftTextTitle = true,
-            leftTextTitle = "My Profile",
+            leftTextTitle = uiText("마이페이지", "My profile"),
             isActiveRightSetting = true,
-            onRightSetting = { goSettingScreen() }
+            onRightSetting = { viewModel.goSettingScreen() }
         )
-        Row(
-            modifier = Modifier
-                .padding(top = 24.dp, start = 16.dp, end = 16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(CardSpacing)
         ) {
-            Image(
-                modifier = Modifier
-                    .width(80.dp)
-                    .height(80.dp)
-                    .clip(RoundedCornerShape(100.dp)),
-                painter = painterResource(id = R.drawable.person_ex1),
-                contentDescription = null,
-                contentScale = ContentScale.Crop
-            )
-            Spacer(Modifier.width(16.dp))
-            Column(
-
-                verticalArrangement = Arrangement.Center
-            ) {
+            item {
+                ProfileCard(state) {
+                    if (state.userNickname == null) viewModel.initMyData() else showDialog = true
+                }
+            }
+            item {
                 Text(
-                    text = "Alex Kim",
-                    color = Color.White,
-                    style = TextStyle(
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        lineHeight = 28.sp,
-                        platformStyle = PlatformTextStyle(
-                            includeFontPadding = false
-                        )
-                    ),
-                    modifier = Modifier.wrapContentHeight(Alignment.CenterVertically)
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "@alexkim_fanpulse",
-                    color = Color.White,
-                    style = TextStyle(
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        platformStyle = PlatformTextStyle(
-                            includeFontPadding = false
-                        )
-                    )
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "Member since Dec 2023",
-                    color = Color.White,
-                    style = TextStyle(
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        platformStyle = PlatformTextStyle(
-                            includeFontPadding = false
-                        )
-                    )
+                    uiText("내가 작성한 게시글", "My posts"), modifier = Modifier.padding(top = 8.dp),
+                    fontSize = 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface
                 )
             }
-        }
-        Row(
-            modifier = Modifier.padding(
-                top = 24.dp,
-                bottom = 32.dp,
-                start = 16.dp,
-                end = 16.dp
-            )
-        ) {
-//            Column(
-//                modifier = Modifier
-//                    .weight(1f)
-//                    .height(130.dp)
-//                    .background(
-//                        color = colorResource(R.color.white).copy(alpha = 0.1f),
-//                        shape = RoundedCornerShape(12.dp)
-//                    ),
-//                verticalArrangement = Arrangement.Center,
-//                horizontalAlignment = Alignment.CenterHorizontally
-//
-//            ) {
-//                Column(
-//                    verticalArrangement = Arrangement.Center,
-//                    horizontalAlignment = Alignment.CenterHorizontally,
-//                ) {
-//                    Icon(
-//                        painter = painterResource(id = R.drawable.icon_vote),
-//                        contentDescription = null,
-//                        tint = Color.Unspecified
-//                    )
-//                    Text(
-//                        text = "1,247",
-//                        color = Color.White,
-//                        textAlign = TextAlign.Center,
-//                    )
-//                    Text(
-//                        text = "투표 참여",
-//                        color = Color.White,
-//                        textAlign = TextAlign.Center,
-//                    )
-//                }
-//            }
-
-//            Spacer(Modifier.width(8.dp))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(100.dp)
-                    .background(
-                        color = colorResource(R.color.white).copy(alpha = 0.1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.icon_posting),
-                        contentDescription = null,
-                        tint = Color.Unspecified
-                    )
+            if (state.posts.isEmpty() && state.isLoading) {
+                item { CircularProgressIndicator(Modifier.size(24.dp)) }
+            } else if (state.posts.isEmpty()) {
+                item {
                     Text(
-                        text = "89",
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = "게시물",
-                        color = Color.White,
-                        textAlign = TextAlign.Center,
+                        if (state.error != null) uiText("게시글을 불러오지 못했습니다.", "Could not load posts.") else uiText("아직 작성한 게시글이 없습니다.", "You have no posts yet."),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
-
-//            Spacer(Modifier.width(8.dp))
-//            Column(
-//                modifier = Modifier
-//                    .weight(1f)
-//                    .height(130.dp)
-//                    .background(
-//                        color = colorResource(R.color.white).copy(alpha = 0.1f),
-//                        shape = RoundedCornerShape(16.dp)
-//                    ),
-//                verticalArrangement = Arrangement.Center,
-//                horizontalAlignment = Alignment.CenterHorizontally
-//            ) {
-//                Column(
-//                    verticalArrangement = Arrangement.Center,
-//                    horizontalAlignment = Alignment.CenterHorizontally,
-//                ) {
-//                    Icon(
-//                        painter = painterResource(id = R.drawable.icon_follower),
-//                        contentDescription = null,
-//                        tint = Color.Unspecified
-//                    )
-//                    Text(
-//                        text = "12",
-//                        color = Color.White,
-//                        textAlign = TextAlign.Center,
-//                    )
-//                    Text(
-//                        "팔로워",
-//                        color = Color.White,
-//                        textAlign = TextAlign.Center,
-//                    )
-//                }
-//            }
-        }
-        Column (
-            Modifier
-                .background(color = colorResource(R.color.white))
-                .fillMaxSize()
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 16.dp,
-                    bottom = 24.dp
-                )
-        ) {
-            Column(
-                modifier = Modifier
-            ) {
-//                Surface (
-//                    shadowElevation = 10.dp,
-//                    shape = RoundedCornerShape(16.dp)
-//                ){
-//                    Column(
-//                        modifier = Modifier
-//                            .background(
-//                                color = colorResource(R.color.white),
-//                            )
-//                            .fillMaxWidth()
-//                            .padding(20.dp),
-//                    ) {
-//                        Row {
-//                            Column (
-//                                modifier = Modifier.weight(1f)
-//                            ){
-//                                Text(
-//                                    "보유 포인트",
-//                                    style = TextStyle(
-//                                        fontFamily = FontFamily.Default,
-//                                        fontWeight = FontWeight.Normal,
-//                                        fontSize = 14.sp,
-//                                        lineHeight = 20.sp,
-//                                        letterSpacing = 0.sp,
-//                                        platformStyle = PlatformTextStyle(
-//                                            includeFontPadding = false
-//                                        )
-//                                    )
-//                                )
-//                                Text(
-//                                    "12,450P",
-//                                    style = TextStyle(
-//                                        fontFamily = FontFamily.Default,
-//                                        fontWeight = FontWeight.Bold,
-//                                        fontSize = 24.sp,
-//                                        lineHeight = 32.sp,
-//                                        letterSpacing = 0.sp,
-//                                        platformStyle = PlatformTextStyle(
-//                                            includeFontPadding = false
-//                                        )
-//                                    ),
-//                                    color = colorResource(R.color.color_1)
-//                                )
-//                            }
-//                            Button(
-//                                onClick = {},
-//                                colors = ButtonDefaults.buttonColors(
-//                                    containerColor = colorResource(R.color.color_1),
-//                                    contentColor = Color.White
-//                                ),
-//                                shape = RoundedCornerShape(100.dp)) {
-//                                Text("포인트 적립")
-//                            }
-//                        }
-//                        Spacer(Modifier.height(25.dp))
-//                        Text(
-//                            "최근 포인트 내역",
-//                            style = TextStyle(
-//                                fontFamily = FontFamily.Default,
-//                                fontWeight = FontWeight.Medium,
-//                                fontSize = 12.sp,
-//                                lineHeight = 16.sp,
-//                                letterSpacing = 0.sp,
-//                                platformStyle = PlatformTextStyle(
-//                                    includeFontPadding = false
-//                                )
-//                            )
-//                        )
-//                        Spacer(Modifier.height(8.dp))
-//                        SetRecentList("광고 시청", true, 500)
-//                        SetRecentList("굿즈 구매", false, 2000)
-//                        SetRecentList("투표 참여", true, 1000)
-//                        Spacer(Modifier.height(12.dp))
-//                        Row (
-//                            horizontalArrangement = Arrangement.Center,
-//                            verticalAlignment = Alignment.CenterVertically
-//                        ){
-//                            Text(
-//                                modifier = Modifier.fillMaxWidth(),
-//                                text = "전체 내역 보기 >",
-//                                style = TextStyle(
-//                                    fontFamily = FontFamily.Default,
-//                                    fontWeight = FontWeight.Medium,
-//                                    fontSize = 14.sp,
-//                                    lineHeight = 20.sp,
-//                                    letterSpacing = 0.sp,
-//                                    textAlign = TextAlign.Center,
-//                                    platformStyle = PlatformTextStyle(
-//                                        includeFontPadding = false
-//                                    )
-//                                ),
-//                                color = colorResource(R.color.color_1)
-//                            )
-//                        }
-//                    }
-//                }
-
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            Column (
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(color = Color.White)
-                    .border(1.dp, Color(0xFFEEEEEE), RoundedCornerShape(16.dp))
-            ){
-                LazyColumn {
-                    items(viewModel.setMyItems()) {
-                        MyScreenItem(
-                            it, onClick = { comment ->
-                                when(comment){
-                                    "likedartist" -> {}
-                                    "bookmark" -> {}
-//                                  "reservation" -> {}
-                                    "settings" -> { goSettingScreen() }
-                                    "supporting" -> { goSupportScreen() }
-                                    else ->{ }
-                                }
-                            }
-                        )
+            items(state.posts, key = { it.id }) { item ->
+                CommunityItem(
+                    item,
+                    goPostDetailScreen = {
+                        goPostDetailScreen(item.id)
+                    },
+                    onLikeClick = {
+                        viewModel.toggleLike(item.id)
+                    },
+                    onBookmarkClick = {
+                        viewModel.toggleBookmark(item.id)
                     }
+                )
+            }
+        }
+        if (showDialog) {
+            Dialog(
+                onDismissRequest = {
+                    showDialog = false
+                }
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    EditNicknameScreen(
+                        viewModel = viewModel
+                    )
                 }
             }
         }
@@ -385,96 +155,99 @@ fun MyScreen (
 }
 
 @Composable
-fun MyScreenItem(item: MyViewModel.MyItem, onClick: (String) -> Unit){
-    Column (
-        modifier = Modifier.clickable(
-            onClick = {onClick(item.comment)}
-        )
-    ){
-        Row (
-            modifier = Modifier
-                .padding(16.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ){
-            Image(
-                painter = painterResource(id = item.iconRes),
-                contentDescription = null,
-                modifier = Modifier.size(40.dp), // 배경보다 작게 설정해서 여백 확보
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                modifier = Modifier.weight(1f),
-                text = item.title,
-                style = TextStyle(
-                    fontFamily = FontFamily.Default,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
-                    lineHeight = 21.sp,
-                    letterSpacing = 0.sp,
-                    platformStyle = PlatformTextStyle(
-                        includeFontPadding = false
-                    )
-                )
-            )
-            Spacer(Modifier.height(2.dp))
-            Icon(
-                modifier = Modifier
-                    .width(20.dp)
-                    .height(20.dp),
-                painter = painterResource(id = R.drawable.icon_right_arrow),
-                contentDescription = null,
-                tint = colorResource(R.color.color_text_4)
-            )
+internal fun ProfileCard(state: MyContract.State, onEditNickname: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val name = state.userNickname?.takeIf { it.isNotBlank() }
+        ?: when {
+            state.isLoading -> uiText("프로필 확인 중", "Checking profile")
+            state.userId != null && state.userNickname == null -> uiText("프로필 다시 불러오기", "Reload profile")
+            else -> uiText("닉네임 설정", "Set nickname")
         }
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 0.dp),
-            thickness = 1.dp,
-            color = Color(0xFFEEEEEE)
-        )
+    val datePattern = uiText("yyyy.MM.dd 가입", "'Joined' yyyy.MM.dd")
+    val joined = remember(state.userCreatedAt, datePattern) {
+        state.userCreatedAt?.let { date ->
+            runCatching {
+                Instant.parse(date).atZone(ZoneId.systemDefault())
+                    .format(DateTimeFormatter.ofPattern(datePattern, Locale.KOREA))
+            }.getOrNull()
+        }
+    }
+    Surface(shape = FeedCardShape, color = colors.surfaceContainer, contentColor = colors.onSurface) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            ProfileAvatar(state.userPhotoUrl, name, Modifier.size(64.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    Modifier.clickable(onClick = onEditNickname),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        name, modifier = Modifier.weight(1f, fill = false),
+                        fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(Icons.Default.Edit, contentDescription = if (state.userId != null && state.userNickname == null) uiText("프로필 새로고침", "Refresh profile") else uiText("닉네임 변경", "Change nickname"), tint = colors.primary, modifier = Modifier.size(16.dp))
+                }
+                state.userEmail?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, fontSize = 14.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                joined?.let { Text(it, fontSize = 12.sp, color = colors.onSurfaceVariant) }
+            }
+        }
     }
 }
 
 @Composable
-fun SetRecentList(title: String, plus: Boolean, value: Int){
-    Row (
-        verticalAlignment = Alignment.CenterVertically
-    ){
-        Spacer(
+fun EditNicknameScreen(
+    viewModel: MyViewModel
+) {
+    val state by viewModel.collectAsState()
+
+    var nicknameInput by rememberSaveable(state.userId) { mutableStateOf(state.userNickname.orEmpty()) }
+
+    Column(
+        modifier = Modifier
+            .wrapContentHeight()
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+
+        OutlinedTextField(
+            value = nicknameInput,
+            onValueChange = { nicknameInput = it },
+            label = { Text(uiText("새 닉네임", "New nickname")) },
+            supportingText = { Text(uiText("앞뒤 공백 제외 2~50자", "2–50 characters after trimming")) },
+            placeholder = { Text(uiText("닉네임을 2~50자로 입력하세요", "Enter 2 to 50 characters")) },
+            singleLine = true,
+            enabled = !state.isLoading,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Button(
+            onClick = {
+                viewModel.updateProfile(nicknameInput.trim())
+            },
+            enabled = nicknameInput.trim().length in 2..50 && nicknameInput.trim() != state.userNickname && !state.isLoading,
             modifier = Modifier
-                .size(6.dp)
-                .background(
-                    color = if (plus) colorResource(R.color.color_13) else colorResource(R.color.color_14),
-                    shape = CircleShape
+                .fillMaxWidth()
+                .height(50.dp)
+        ) {
+            if (state.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    strokeWidth = 2.dp
                 )
-        )
-        Spacer(Modifier.width(7.dp))
-        Text(title,
-            modifier = Modifier.weight(1f),
-            style = TextStyle(
-                fontFamily = FontFamily.Default,
-                fontWeight = FontWeight.Normal,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                letterSpacing = 0.sp,
-                platformStyle = PlatformTextStyle(
-                    includeFontPadding = false
-                )
-            )
-        )
-        Text(text = "${if (plus) "+" else "-"}$value",
-            style = TextStyle(
-                fontFamily = FontFamily.Default, // Roboto
-                fontWeight = FontWeight.Medium,  // font-weight: 500
-                fontSize = 14.sp,                // font-size: 14px
-                lineHeight = 20.sp,              // line-height: 20px
-                letterSpacing = 0.sp,
-                platformStyle = PlatformTextStyle(
-                    includeFontPadding = false   // leading-trim: NONE 대응
-                )
-            ),
-            color = if(plus)colorResource(R.color.color_13) else colorResource(R.color.color_14)
-        )
+            } else {
+                Text(text = uiText("닉네임 변경", "Change nickname"))
+            }
+        }
     }
 }
 

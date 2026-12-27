@@ -1,7 +1,7 @@
 package com.aos.fanpulse.navigation
 
+import android.net.Uri
 import androidx.annotation.DrawableRes
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.aos.fanpulse.presentation.R
 
@@ -11,19 +11,11 @@ sealed class MainTabScreen(
     val title: String,
     @DrawableRes val iconRes: Int
 ) : Screen(route) {
-    object Home : MainTabScreen("home", "Home", R.drawable.icon_home)
-    object Community : MainTabScreen("community", "Community", R.drawable.icon_community)
-    object Live : MainTabScreen("live", "Live", R.drawable.icon_live){
-        fun createRoute(liveId: String? = null): String {
-            return if (liveId != null) {
-                "live?liveId=$liveId"
-            } else {
-                route
-            }
-        }
-    }
+    object Home : MainTabScreen("home", "홈", R.drawable.icon_home)
+    object Community : MainTabScreen("community", "커뮤니티", R.drawable.icon_community)
+    object Live : MainTabScreen("live", "VOD", R.drawable.icon_live)
 //    object Voting : MainTabScreen("voting", "Voting", R.drawable.icon_voting)
-    object My : MainTabScreen("my", "My", R.drawable.icon_my)
+    object My : MainTabScreen("my", "마이", R.drawable.icon_my)
 
     companion object {
         val tabItems get() = listOf(Home, Community, Live, //Voting ,
@@ -34,24 +26,20 @@ sealed class MainTabScreen(
 sealed class SubScreen(route: String) : Screen(route) {
     object Login : SubScreen("login")
     object CommunityPost : SubScreen("community_post")
-    object CommunityPostDetail : SubScreen("community_post_detail")
+    object CommunityPostDetail : SubScreen("community_post_detail/{postId}"){
+        fun createRoute(postId: String): String {
+            return "community_post_detail/${Uri.encode(postId)}"
+        }
+    }
     object Settings : SubScreen("settings")
     object Error : SubScreen("error")
     object Search : SubScreen("search")
 //    object Voting : SubScreen("voting")
 //    object Tickets : SubScreen("tickets")
-    object News : SubScreen("news"){
-        fun createRoute(newsId: String? = null): String {
-            return if (newsId != null) {
-                "news?newsId=$newsId"
-            } else {
-                route
-            }
-        }
-    }
+    object News : SubScreen("news")
     object NewsDetail : SubScreen("news_detail/{newsId}"){
         fun createRoute(newsId: String): String {
-            return "news_detail/$newsId"
+            return "news_detail/${Uri.encode(newsId)}"
         }
     }
 //    object Membership : SubScreen("membership")
@@ -67,35 +55,42 @@ sealed class SubScreen(route: String) : Screen(route) {
     object Artist : SubScreen("artist")
     object ArtistDetail : SubScreen("artist_detail/{artistId}") {
         fun createRoute(artistId: String): String {
-            return "artist_detail/$artistId"
+            return "artist_detail/${Uri.encode(artistId)}"
         }
     }
     object LiveDetail : SubScreen("live_detail/{liveId}"){
         fun createRoute(liveId: String): String {
-            return "live_detail/$liveId"
+            return "live_detail/${Uri.encode(liveId)}"
         }
     }
 }
 class NavigationActions(private val navController: NavHostController){
+    fun navigateAfterLogout() {
+        // Saved tab routes are scoped to main_tab, outside the settings destination.
+        navController.popBackStack(MainTabScreen.Home.route, inclusive = false)
+        MainTabScreen.tabItems.forEach { navController.clearBackStack(it.route) }
+        navController.navigate(SubScreen.Login.route) {
+            popUpTo(navController.graph.id) { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+
     fun navigateHome() {
         navController.navigate(MainTabScreen.Home.route) {
             popUpTo(SubScreen.Login.route) { inclusive = true }
             launchSingleTop = true
         }
     }
-    fun navigateLive(liveId: String? = null) {
-        val destination = if (liveId == null)
-            MainTabScreen.Live.route
-        else
-            MainTabScreen.Live.createRoute(liveId)
-        navController.navigate(destination) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
+    fun navigateToTab(screen: MainTabScreen) {
+        if (navController.currentDestination?.route == screen.route) return
+
+        navController.navigate(screen.route) {
+            popUpTo(MainTabScreen.Home.route) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
+
     fun navigateLiveDetail(liveId: String) {
         navController.navigate(SubScreen.LiveDetail.createRoute(liveId)) {
             launchSingleTop = true
@@ -106,8 +101,8 @@ class NavigationActions(private val navController: NavHostController){
             launchSingleTop = true
         }
     }
-    fun navigateCommunityPostDetail(){
-        navController.navigate(SubScreen.CommunityPostDetail.route){
+    fun navigateCommunityPostDetail(postId: String){
+        navController.navigate(SubScreen.CommunityPostDetail.createRoute(postId)){
             launchSingleTop = true
         }
     }
@@ -193,18 +188,9 @@ class NavigationActions(private val navController: NavHostController){
             launchSingleTop = true
         }
     }
-    fun navigateNews(newsId: String? = null) {
-        val destination = if (newsId == null) {
-            SubScreen.News.route
-        } else {
-            SubScreen.News.createRoute(newsId)
-        }
-        navController.navigate(destination) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
+    fun navigateNews() {
+        navController.navigate(SubScreen.News.route) {
             launchSingleTop = true
-            restoreState = true
         }
     }
 

@@ -18,6 +18,9 @@ android {
     }
 
     buildTypes {
+        create("staging") {
+            initWith(getByName("debug"))
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -27,6 +30,7 @@ android {
         }
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
     }
@@ -40,12 +44,14 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.android.desugar.jdk.libs)
 
     implementation(project(":domain"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
+    implementation(libs.google.firebase.messaging)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -60,7 +66,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 
-    //  Navigation (앱 전체 화면을 엮어주는 라우터 역할)
+    //  Navigation
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.hilt.navigation.compose)
 
@@ -72,12 +78,12 @@ dependencies {
     // 이미지 로딩 (Coil)
     implementation(libs.coil.compose)
 
-    // 구글 로그인 & 인증 (Credential Manager)
+    // 구글 로그인 & 인증
     implementation(libs.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.googleid)
 
-    // 미디어 플레이어 (ExoPlayer)
+    // 미디어 플레이어
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.ui)
     implementation(libs.androidx.media3.exoplayer.hls)
@@ -89,7 +95,7 @@ dependencies {
     //  모든 모듈 (:domain, :data, :presentation) 공통 이동
     testImplementation(kotlin("test"))
 
-    //  일반적인 단위 테스트용 (도메인, 데이터, 프레젠테이션 모두 사용 가능) -   필요한 경우 사용
+    //  일반적인 단위 테스트용 (도메인, 데이터, 프레젠테이션 모두 사용 가능)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
@@ -97,7 +103,6 @@ dependencies {
     //  안드로이드 환경/UI 테스트용 (주로 :presentation, :app 모듈에서 사용)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(libs.mockk.android)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 }

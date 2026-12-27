@@ -6,12 +6,6 @@ import javax.inject.Inject
 class LoginWithGoogleUseCase @Inject constructor(
     private val authRepository: AuthenticationRepository
 ) {
-    suspend operator fun invoke(idToken: String): Result<Unit> = runCatching {
-        val authToken = authRepository.loginWithGoogle(idToken).getOrThrow()
-
-        authRepository.updateTokens(
-            access = authToken.accessToken ?: "",
-            refresh = authToken.refreshToken ?: ""
-        )
-    }
+    suspend operator fun invoke(idToken: String): Result<Unit> =
+        authRepository.loginWithGoogle(idToken).map { Unit }
 }

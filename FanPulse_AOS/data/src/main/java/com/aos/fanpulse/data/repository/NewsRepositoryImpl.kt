@@ -1,11 +1,14 @@
 package com.aos.fanpulse.data.repository
 
 import com.aos.fanpulse.data.mapper.toDomain
-import com.aos.fanpulse.domain.model.BaseResponse
 import com.aos.fanpulse.data.remote.apiservice.NewsApiService
+import com.aos.fanpulse.data.remote.dto.BaseResponse as ApiResponse
+import com.aos.fanpulse.domain.model.BaseResponse
 import com.aos.fanpulse.domain.model.NewsDetail
 import com.aos.fanpulse.domain.model.NewsListResponse
 import com.aos.fanpulse.domain.repository.NewsRepository
+import retrofit2.HttpException
+import retrofit2.Response
 import javax.inject.Inject
 
 class NewsRepositoryImpl @Inject constructor(
@@ -31,11 +34,7 @@ class NewsRepositoryImpl @Inject constructor(
             sortDir = sortDir
         )
 
-        if (response.isSuccessful) {
-            return response.body()?.toDomain() ?: throw Exception("뉴스 목록이 비어있습니다.")
-        } else {
-            throw Exception("네트워크 에러: ${response.code()}")
-        }
+        return response.requireNewsData().toDomain()
     }
 
     /**
@@ -44,11 +43,10 @@ class NewsRepositoryImpl @Inject constructor(
      */
     override suspend fun getNewsDetail(newsId: String): NewsDetail {
         val response = apiService.getNewsDetail(newsId)
-
-        if (response.isSuccessful) {
-            return response.body()?.toDomain() ?: throw Exception("뉴스 상세 정보를 찾을 수 없습니다.")
+        if (response.success) {
+            return response.data.toDomain()
         } else {
-            throw Exception("네트워크 에러: ${response.code()}")
+            throw Exception("서버 응답 실패")
         }
     }
 
@@ -66,25 +64,18 @@ class NewsRepositoryImpl @Inject constructor(
             size = size
         )
 
-        if (response.isSuccessful) {
-            return response.body()?.toDomain() ?: throw Exception("검색 결과가 없습니다.")
-        } else {
-            throw Exception("네트워크 에러: ${response.code()}")
-        }
+        return response.requireNewsData().toDomain()
     }
 
-    /**
-     * 최신 뉴스 목록 조회 -> UseCase 없음
-     */
     override suspend fun getLatestNews(limit: Int): BaseResponse<List<NewsDetail>> {
-        val response = apiService.getLatestNews(limit)
+        val articles = apiService.getLatestNews(limit).requireNewsData()
+        return BaseResponse(success = true, data = articles.map { it.toDomain() })
+    }
 
-        if (response.isSuccessful) {
-            return response.body()?.toDomain { dtoList ->
-                dtoList.map { it.toDomain() }
-            } ?: throw Exception("최신 뉴스를 가져오지 못했습니다.")
-        } else {
-            throw Exception("네트워크 에러: ${response.code()}")
-        }
+    private fun <T : Any> Response<ApiResponse<T?>>.requireNewsData(): T {
+        if (!isSuccessful) throw HttpException(this)
+        val response = checkNotNull(body()) { "뉴스 응답이 비어 있습니다." }
+        check(response.success) { "뉴스 조회에 실패했습니다." }
+        return checkNotNull(response.data) { "뉴스 응답에 데이터가 없습니다." }
     }
 }

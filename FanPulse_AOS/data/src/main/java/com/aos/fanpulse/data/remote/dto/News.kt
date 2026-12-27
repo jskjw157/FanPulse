@@ -2,16 +2,11 @@ package com.aos.fanpulse.data.remote.dto
 
 // 뉴스 목록 응답 (페이징 포함)
 data class NewsListResponse(
-    val content: List<NewsItem>,
+    val content: List<NewsItem>?,
     val totalElements: Int,
     val page: Int,
     val size: Int,
     val totalPages: Int
-)
-
-data class BaseResponse<T>(
-    val success: Boolean,
-    val data: T
 )
 
 // 개별 뉴스 아이템

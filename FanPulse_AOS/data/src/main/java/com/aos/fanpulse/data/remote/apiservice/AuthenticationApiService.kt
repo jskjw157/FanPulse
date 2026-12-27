@@ -4,6 +4,7 @@ import com.aos.fanpulse.data.remote.dto.AuthStatusResponse
 import com.aos.fanpulse.data.remote.dto.GoogleLoginRequest
 import com.aos.fanpulse.data.remote.dto.RefreshRequest
 import com.aos.fanpulse.data.remote.dto.TokenResponse
+import retrofit2.Call
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
@@ -20,9 +21,9 @@ interface AuthenticationApiService {
      * Access Token 만료 시 Refresh Token을 사용하여 토큰 재발급
      */
     @POST("auth/refresh")
-    suspend fun refreshTokens(
+    fun refreshTokens(
         @Body request: RefreshRequest
-    ): Response<TokenResponse>
+    ): Call<TokenResponse>
 
     /**
      * 로그아웃 (서버 세션 및 토큰 무효화)

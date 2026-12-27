@@ -1,24 +1,28 @@
 package com.aos.fanpulse.data.remote
 
+import com.aos.fanpulse.domain.repository.AuthenticationRepository
+import dagger.Lazy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.Response
 import javax.inject.Inject
-import dagger.Lazy
 
 class AuthenticationInterceptor @Inject constructor(
-    private val tokenCache: Lazy<TokenCache>
+    private val repository: Lazy<AuthenticationRepository>
 ) : Interceptor {
-
     override fun intercept(chain: Interceptor.Chain): Response {
-        val token = tokenCache.get().accessToken
-
-        val originalRequest = chain.request()
-        val requestBuilder = originalRequest.newBuilder()
-
-        if (!token.isNullOrEmpty()) {
-            requestBuilder.addHeader("Cookie", "fanpulse_access_token=$token")
+        val request = chain.request()
+        val path = request.url.encodedPath
+        if (path.endsWith("/auth/google") || path.endsWith("/auth/refresh")) {
+            return chain.proceed(request)
         }
 
-        return chain.proceed(requestBuilder.build())
+        // Read the committed session on the OkHttp worker, including the first call after login.
+        val token = runBlocking { repository.get().authTokens.first().accessToken }
+        if (token.isNullOrBlank()) return chain.proceed(request)
+        return chain.proceed(
+            request.newBuilder().header("Cookie", "fanpulse_access_token=$token").build()
+        )
     }
 }

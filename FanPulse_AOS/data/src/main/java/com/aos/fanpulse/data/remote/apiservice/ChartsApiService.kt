@@ -1,5 +1,6 @@
 package com.aos.fanpulse.data.remote.apiservice
 
+import com.aos.fanpulse.data.remote.dto.BaseResponse
 import com.aos.fanpulse.data.remote.dto.ChartDetail
 import com.aos.fanpulse.data.remote.dto.ChartHistoryResponse
 import retrofit2.Response
@@ -16,7 +17,7 @@ interface ChartsApiService {
     @GET("charts/{id}")
     suspend fun getChartDetail(
         @Path("id") chartId: String
-    ): Response<ChartDetail>
+    ): Response<BaseResponse<ChartDetail?>>
 
 
     /**
@@ -26,7 +27,7 @@ interface ChartsApiService {
     @GET("charts/{chartType}/latest")
     suspend fun getLatestChart(
         @Path("chartType") chartType: String
-    ): Response<ChartDetail>
+    ): Response<BaseResponse<ChartDetail?>>
 
 
     /**
@@ -40,7 +41,7 @@ interface ChartsApiService {
         @Path("chartType") chartType: String,
         @Query("startDate") startDate: String,
         @Query("endDate") endDate: String
-    ): Response<ChartHistoryResponse>
+    ): Response<BaseResponse<ChartHistoryResponse?>>
 
 
     /**
@@ -52,5 +53,5 @@ interface ChartsApiService {
     suspend fun getChartByDate(
         @Path("chartType") chartType: String,
         @Path("date") date: String
-    ): Response<ChartDetail>
+    ): Response<BaseResponse<ChartDetail?>>
 }

@@ -1,11 +1,11 @@
 package com.aos.fanpulse.navigation
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,7 +19,7 @@ import androidx.navigation.navArgument
 import com.aos.fanpulse.presentation.artist.ArtistDetailScreen
 import com.aos.fanpulse.presentation.artist.ArtistScreen
 import com.aos.fanpulse.presentation.chart.ChartScreen
-import com.aos.fanpulse.presentation.community.CommunityPostDetailScreen
+import com.aos.fanpulse.presentation.community.CommunityDetailScreen
 import com.aos.fanpulse.presentation.community.CommunityPostScreen
 import com.aos.fanpulse.presentation.community.CommunityScreen
 import com.aos.fanpulse.presentation.error.ErrorScreen
@@ -40,90 +40,74 @@ import com.aos.fanpulse.presentation.support.SupportScreen
 @Composable
 fun NavGraph(
     innerPadding: PaddingValues,
+    googleWebClientId: String,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     startDestination: String = SubScreen.Login.route,
 ){
+    val actions = NavigationActions(navController)
+    // A restored tab can outlive the screen that edited the profile or changed a post.
+    var postsRevision by rememberSaveable { mutableIntStateOf(0) }
+
     NavHost(
         navController = navController,
         startDestination = startDestination,
-        modifier = modifier.padding(innerPadding)
+        modifier = modifier
+            .padding(innerPadding)
+            .consumeWindowInsets(innerPadding)
     ){
         composable(SubScreen.Login.route) {
-            LoginScreen(){
-                NavigationActions(navController).navigateHome()
+            LoginScreen(googleWebClientId = googleWebClientId) {
+                actions.navigateHome()
             }
         }
         navigation(startDestination = MainTabScreen.Home.route, route = "main_tab") {
             composable(MainTabScreen.Home.route) { HomeScreen(
-                goSearchScreen = { NavigationActions(navController).navigateSearch() },
-                goNotificationScreen = { NavigationActions(navController).navigateNotifications() },
-                goArtistScreen = { NavigationActions(navController).navigateArtist() },
-                goChartScreen = { NavigationActions(navController).navigateChart() },
-                goNewsScreen = { NavigationActions(navController).navigateNews() },
-                goNewsDetailScreen = {NavigationActions(navController).navigateNewsDetail(it)},
-//                goConcertScreen = { NavigationActions(navController).navigateConcert() },
-//                goTicketsScreen = { NavigationActions(navController).navigateTickets()},
-//                goMembershipScreen = {NavigationActions(navController).navigateMembership()},
-//                goAdsScreen = {NavigationActions(navController).navigateAds()},
-                goFavoritesScreen = {NavigationActions(navController).navigateFavorites()},
-                goSavedScreen = {NavigationActions(navController).navigateSaved()},
-                goSettingsScreen = {NavigationActions(navController).navigateSettings()},
-                goSupportScreen = {NavigationActions(navController).navigateSupport()},
-                goLiveScreen = {NavigationActions(navController).navigateLive()},
-                goLiveDetailScreen = {NavigationActions(navController).navigateLiveDetail(it)}
+                postsRevision = postsRevision,
+                goSearchScreen = { actions.navigateSearch() },
+                goNotificationScreen = { actions.navigateNotifications() },
+                goArtistScreen = { actions.navigateArtist() },
+                goChartScreen = { actions.navigateChart() },
+                goCommunityScreen = { actions.navigateToTab(MainTabScreen.Community) },
+                goCommunityDetailScreen = {actions.navigateCommunityPostDetail(it)},
+                goNewsScreen = { actions.navigateNews() },
+                goNewsDetailScreen = {actions.navigateNewsDetail(it)},
+                goFavoritesScreen = {actions.navigateFavorites()},
+                goSavedScreen = {actions.navigateSaved()},
+                goSettingsScreen = {actions.navigateSettings()},
+                goSupportScreen = {actions.navigateSupport()},
+                goLiveScreen = {actions.navigateToTab(MainTabScreen.Live)},
+                goLiveDetailScreen = {actions.navigateLiveDetail(it)}
             )}
             composable(MainTabScreen.Community.route) {
                 CommunityScreen(
-                    { NavigationActions(navController).navigateCommunityPost() },
-                    { NavigationActions(navController).navigateSearch()},
-                    { NavigationActions(navController).navigateCommunityPostDetail() },
-                    { NavigationActions(navController).navigateNotifications() }
+                    goPostScreen = actions::navigateCommunityPost,
+                    goSearchScreen = actions::navigateSearch,
+                    goPostDetailScreen = actions::navigateCommunityPostDetail,
+                    goNotificationScreen = actions::navigateNotifications,
+                    postsRevision = postsRevision
                 )
             }
-//            composable(MainTabScreen.Voting.route) { VotingScreen() }
             composable(MainTabScreen.My.route) { MyScreen(
-                goSettingScreen = { NavigationActions(navController).navigateSettings() },
-                goSupportScreen = { NavigationActions(navController).navigateSupport() }
+                onProfileChanged = { postsRevision++ },
+                goSettingScreen = { actions.navigateSettings() },
+                goPostDetailScreen = { actions.navigateCommunityPostDetail(it) },
             )}
 
-            composable(
-                route = "live?liveId={liveId}",
-                arguments = listOf(
-                    navArgument("liveId") {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    }
-                )
-            ) { backStackEntry ->
-                val liveId = backStackEntry.arguments?.getString("liveId")
-                var consumedLiveId by rememberSaveable { mutableStateOf<String?>(null) }
-
-                LaunchedEffect(liveId) {
-                    if (!liveId.isNullOrEmpty() && liveId != consumedLiveId) {
-                        NavigationActions(navController).navigateLiveDetail(liveId)
-                        consumedLiveId = liveId
-                    }
-                }
-
+            composable(MainTabScreen.Live.route) {
                 LiveScreen(
-                    goSearchScreen = { NavigationActions(navController).navigateSearch() },
-                    goNotificationScreen = { NavigationActions(navController).navigateNotifications() },
-                    goLiveDetailScreen = { NavigationActions(navController).navigateLiveDetail(it) }
+                    goSearchScreen = { actions.navigateSearch() },
+                    goNotificationScreen = { actions.navigateNotifications() },
+                    goLiveDetailScreen = { actions.navigateLiveDetail(it) }
                 )
             }
         }
 
         composable(
             route = SubScreen.LiveDetail.route,
-            arguments = listOf(navArgument("liveId") {
-                type = NavType.StringType
-                nullable = true
-                defaultValue = null
-            })
+            arguments = listOf(navArgument("liveId") { type = NavType.StringType })
         ){ backStackEntry ->
-            val liveId = backStackEntry.arguments?.getString("liveId") ?: ""
+            val liveId = backStackEntry.arguments?.getString("liveId") ?: return@composable
             LiveDetailScreen(
                 liveId = liveId,
                 onBackClick = { navController.popBackStack() }
@@ -131,23 +115,40 @@ fun NavGraph(
         }
 
         composable(SubScreen.CommunityPost.route) {
-            CommunityPostScreen({
-                navController.popBackStack()
-            },{
-
-            })
+            CommunityPostScreen(
+                onBackClick = { navController.popBackStack() },
+                onPostCreated = {
+                    postsRevision++
+                    navController.popBackStack()
+                }
+            )
         }
 
-        composable(SubScreen.CommunityPostDetail.route) {
-            CommunityPostDetailScreen({
-                navController.popBackStack()
-            },{})
+        composable(
+            route = SubScreen.CommunityPostDetail.route,
+            arguments = listOf(navArgument("postId") { type = NavType.StringType })
+        ) { backStackEntry ->
+
+            val postId = backStackEntry.arguments?.getString("postId") ?: return@composable
+
+            CommunityDetailScreen(
+                postId = postId,
+                onBackClick = { navController.popBackStack() },
+                onBookmarkChanged = { postsRevision++ },
+                onPostDeleted = {
+                    postsRevision++
+                    navController.popBackStack()
+                }
+            )
         }
 
         composable (SubScreen.Settings.route){
             SettingsScreen(
                 onBackClick = { navController.popBackStack() },
-                goSupportScreen = { NavigationActions(navController).navigateSupport()}
+                onLoggedOut = actions::navigateAfterLogout,
+                goSupportScreen = actions::navigateSupport,
+                openNotifications = actions::navigateNotifications,
+                onProfileChanged = { postsRevision++ }
             )
         }
 
@@ -158,45 +159,16 @@ fun NavGraph(
         composable (SubScreen.Search.route){
             SearchScreen(
                 onBackClick = { navController.popBackStack() },
-                goLiveScreen = {
-                    navController.popBackStack()
-                    NavigationActions(navController).navigateLive(it)
-                },
-                goNewsScreen = {
-                    navController.popBackStack()
-                    NavigationActions(navController).navigateNews(it)
-                }
+                goLiveScreen = actions::navigateLiveDetail,
+                goNewsScreen = actions::navigateNewsDetail
             )
         }
 
-//        composable (SubScreen.Membership.route){
-//            MembershipScreen()
-//        }
-
-        composable (
-            route = "news?newsId={newsId}",
-            arguments = listOf(
-                navArgument("newsId") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                }
-            )
-        ){  backStackEntry ->
-            val newsId = backStackEntry.arguments?.getString("newsId")
-            var consumedNewsId by rememberSaveable { mutableStateOf<String?>(null) }
-
-            LaunchedEffect(newsId) {
-                if (!newsId.isNullOrEmpty() && newsId != consumedNewsId) {
-                    NavigationActions(navController).navigateNewsDetail(newsId)
-                    consumedNewsId = newsId
-                }
-            }
-
+        composable(SubScreen.News.route) {
             NewsScreen(
-                goSearchScreen = {NavigationActions(navController).navigateSearch()},
+                goSearchScreen = {actions.navigateSearch()},
                 onBackClick = { navController.popBackStack() },
-                goNewsDetailScreen = { NavigationActions(navController).navigateNewsDetail(it)}
+                goNewsDetailScreen = { actions.navigateNewsDetail(it)}
             )
         }
 
@@ -204,26 +176,12 @@ fun NavGraph(
             route = SubScreen.NewsDetail.route,
             arguments = listOf(navArgument("newsId") { type = NavType.StringType })
         ){ backStackEntry ->
-            val newsId = backStackEntry.arguments?.getString("newsId") ?: ""
+            val newsId = backStackEntry.arguments?.getString("newsId") ?: return@composable
             NewsDetailScreen(
                 newsId = newsId,
                 onBackClick = { navController.popBackStack() }
             )
         }
-
-//        composable(SubScreen.Voting.route) {
-//            VotingScreen()
-//        }
-
-//        composable(SubScreen.Tickets.route) {
-//            TicketsScreen(
-//                {navController.popBackStack()},
-//                {NavigationActions(navController).navigateSearch()})
-//        }
-
-//        composable(SubScreen.TicketsDetail.route) {
-//            TicketsDetailScreen()
-//        }
 
         composable(SubScreen.Support.route) {
             SupportScreen(
@@ -233,9 +191,11 @@ fun NavGraph(
 
         composable(SubScreen.Saved.route) {
             SavedScreen(
-                { navController.popBackStack() },
-                { NavigationActions(navController).navigateSearch()},
-                )
+                onBackClick = { navController.popBackStack() },
+                openPost = actions::navigateCommunityPostDetail,
+                openCommunity = { actions.navigateToTab(MainTabScreen.Community) },
+                onChanged = { postsRevision++ }
+            )
         }
 
         composable(SubScreen.Notifications.route) {
@@ -245,34 +205,24 @@ fun NavGraph(
         }
 
         composable(SubScreen.Favorites.route) {
-            FavoritesScreen({ navController.popBackStack() },
-                { NavigationActions(navController).navigateSearch()},
-                )
+            FavoritesScreen(
+                onBackClick = { navController.popBackStack() },
+                openArtist = actions::navigateArtistDetail,
+                browse = actions::navigateArtist
+            )
         }
-
-//        composable(SubScreen.Concert.route) {
-//            ConcertScreen({
-//                NavigationActions(navController).navigateNotifications()
-//            })
-//        }
-
-//        composable(SubScreen.ConcertDetail.route) {
-//            ConcertDetailScreen()
-//        }
 
         composable(SubScreen.Chart.route) {
-            ChartScreen()
+            ChartScreen(
+                onBackClick = { navController.popBackStack() }
+            )
         }
-
-//        composable(SubScreen.Ads.route) {
-//            AdsScreen()
-//        }
 
         composable(SubScreen.Artist.route) {
             ArtistScreen(
-                goSearchScreen = { NavigationActions(navController).navigateSearch() },
-                goNotificationScreen = { NavigationActions(navController).navigateNotifications() },
-                goArtistDetail = { NavigationActions(navController).navigateArtistDetail(it) },
+                goSearchScreen = { actions.navigateSearch() },
+                goNotificationScreen = { actions.navigateNotifications() },
+                goArtistDetail = { actions.navigateArtistDetail(it) },
                 onBackClick = { navController.popBackStack() }
             )
         }
@@ -282,10 +232,11 @@ fun NavGraph(
             arguments = listOf(navArgument("artistId") { type = NavType.StringType })
         ) { backStackEntry ->
 
-            val artistId = backStackEntry.arguments?.getString("artistId") ?: ""
+            val artistId = backStackEntry.arguments?.getString("artistId") ?: return@composable
 
             ArtistDetailScreen(
                 artistId = artistId,
+                goNewsDetail = actions::navigateNewsDetail,
                 onBackClick = { navController.popBackStack() }
             )
         }

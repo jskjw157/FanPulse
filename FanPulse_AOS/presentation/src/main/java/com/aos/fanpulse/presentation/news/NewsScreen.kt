@@ -1,5 +1,6 @@
 package com.aos.fanpulse.presentation.news
 
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +22,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -30,11 +35,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.paint
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -43,10 +46,14 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import coil.compose.AsyncImage
 import com.aos.fanpulse.domain.model.NewsDetail
 import com.aos.fanpulse.presentation.R
+import com.aos.fanpulse.presentation.artist.formatPublishedAt
+import com.aos.fanpulse.presentation.common.CardSpacing
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
+import com.aos.fanpulse.presentation.common.FeedCardShape
+import com.aos.fanpulse.presentation.common.MediaArtwork
+import com.aos.fanpulse.presentation.common.ScreenPadding
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
 
@@ -75,33 +82,23 @@ fun NewsScreen(
     Column (
         modifier = Modifier
             .fillMaxWidth()
-            .paint(
-                painter = painterResource(id = R.drawable.loginscreen_bg),
-                contentScale = ContentScale.Crop
-            )
+            .background(MaterialTheme.colorScheme.surface)
     ) {
         CommonTopAppBar(
             isActiveLeftBack = true,
             onLeftBack = { onBackClick() },
             isActiveCenterTextTitle = true,
-            centerTextTitle = "뉴스",
+            centerTextTitle = uiText("뉴스", "News"),
             isActiveRightSearch = true,
             onRightSearch = { goSearchScreen() },
         )
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFFFFFFFF))
+                .background(MaterialTheme.colorScheme.surfaceContainer)
         ) {
-            Spacer((Modifier.height(12.dp)))
-            //   Filter Button
             LazyRow(
-                modifier = Modifier
-                    .padding(
-                        start = 16.dp,
-                        end = 16.dp,
-                        bottom = 12.dp
-                    ),
+                contentPadding = PaddingValues(horizontal = ScreenPadding, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(filterRadioButton) { item ->
@@ -120,10 +117,28 @@ fun NewsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFFFDF2F8))
-                ,
-                contentPadding = PaddingValues(vertical = 8.dp)
+                    .background(MaterialTheme.colorScheme.surface),
+                contentPadding = PaddingValues(ScreenPadding),
+                verticalArrangement = Arrangement.spacedBy(CardSpacing)
             ) {
+                if (state.isLoading) {
+                    item {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                }
+                state.errorMessage?.let { message ->
+                    item {
+                        Column {
+                            Text(message)
+                            TextButton(onClick = { viewModel.getNewsItems() }) { Text(uiText("다시 시도", "Retry")) }
+                        }
+                    }
+                }
+                if (!state.isLoading && state.errorMessage == null && state.newsItem.isEmpty()) {
+                    item { Text(uiText("최신 뉴스 소식이 없습니다.", "No recent news.")) }
+                }
                 items(state.newsItem) { newsItem ->
                     NewsCard( newsItem ){
                         viewModel.goNewsDetail(it)
@@ -140,13 +155,11 @@ fun NewsCard(
     goNewsDetail: (String) -> Unit,
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFFFFFFFF),
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
         ),
-        shape = RoundedCornerShape(12.dp)
+        shape = FeedCardShape
     ) {
         Column (
             modifier = Modifier.clickable{
@@ -157,22 +170,10 @@ fun NewsCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
+                    .aspectRatio(16f / 9f)
             ) {
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                ){
-                    AsyncImage(
-                        model = newsItem.thumbnailUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop, // 영역에 꽉 차게 잘라서 보여줌 (중요)
-                        // placeholder = painterResource(R.drawable.img_placeholder), // 로딩 중에 보여줄 이미지 (선택)
-                        // error = painterResource(R.drawable.img_error) // URL이 null이거나 로드 실패 시 보여줄 이미지 (선택)
-                    )
-                }
+                MediaArtwork(newsItem.thumbnailUrl, Modifier.fillMaxSize())
                 Surface(
                     modifier = Modifier
                         .padding(8.dp)
@@ -196,27 +197,28 @@ fun NewsCard(
             ) {
                 Text(
                     text = newsItem.title,
-                    color = Color.Black,
-                    maxLines = 1,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 20.sp
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 22.sp
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = newsItem.content,
-                    color = Color.Black,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Normal,
                     lineHeight = 20.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -227,34 +229,20 @@ fun NewsCard(
                             painter = painterResource(R.drawable.icon_viewer),
                             contentDescription = null,
                             modifier = Modifier.size(14.dp),
-                            tint = Color.Gray
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = newsItem.viewCount.toString(),
-                            color = Color.Gray,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp
                         )
 
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Icon(
-                            painter = painterResource(R.drawable.icon_like),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = Color.Gray
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = newsItem.viewCount.toString(),
-                            color = Color.Gray,
-                            fontSize = 12.sp
-                        )
                     }
 
                     Text(
-                        text = newsItem.publishedAt,
-                        color = Color.Gray,
+                        text = formatPublishedAt(newsItem.publishedAt),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp
                     )
                 }
@@ -281,14 +269,14 @@ fun NewsRadioButtonItem(
                         )
                     )
                 } else {
-                    SolidColor(colorResource(id = R.color.color_2))
+                    SolidColor(MaterialTheme.colorScheme.surfaceContainerHigh)
                 },
                 shape = RoundedCornerShape(100.dp)
             )
             .clickable { onClick() }
     ) {
         Text(
-            color = if (isSelected) Color.White else Color.Black,
+            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
             text = text,
             modifier = Modifier
                 .padding(

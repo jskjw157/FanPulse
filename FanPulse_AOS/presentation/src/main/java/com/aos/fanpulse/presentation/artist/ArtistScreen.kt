@@ -1,59 +1,38 @@
 package com.aos.fanpulse.presentation.artist
 
-import androidx.compose.foundation.Image
+import com.aos.fanpulse.presentation.ui.theme.uiText
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import coil.compose.AsyncImage
 import com.aos.fanpulse.domain.model.Artist
-import com.aos.fanpulse.presentation.R
+import com.aos.fanpulse.domain.model.ArtistCategory
+import com.aos.fanpulse.domain.model.ArtistLabel
+import com.aos.fanpulse.presentation.common.CardSpacing
 import com.aos.fanpulse.presentation.common.CommonTopAppBar
+import com.aos.fanpulse.presentation.common.FeedCardShape
+import com.aos.fanpulse.presentation.common.ProfileAvatar
+import com.aos.fanpulse.presentation.common.ScreenPadding
+import com.aos.fanpulse.presentation.favorites.FavoriteButton
+import com.aos.fanpulse.presentation.favorites.FavoritesViewModel
 import org.orbitmvi.orbit.compose.collectAsState
-import org.orbitmvi.orbit.compose.collectSideEffect
+
+internal val ArtistCategory.title: String
+    @Composable get() = when (this) {
+        ArtistCategory.BOY_GROUP -> uiText("보이그룹", "Boy groups")
+        ArtistCategory.GIRL_GROUP -> uiText("걸그룹", "Girl groups")
+        ArtistCategory.SOLO -> uiText("솔로", "Solo")
+        ArtistCategory.LABEL -> uiText("레이블", "Labels")
+    }
 
 @Composable
 fun ArtistScreen(
@@ -61,105 +40,63 @@ fun ArtistScreen(
     goSearchScreen: () -> Unit = {},
     goNotificationScreen: () -> Unit = {},
     goArtistDetail: (String) -> Unit = {},
-    onBackClick: () -> Unit = {},
+    onBackClick: () -> Unit = {}
 ) {
-    val filterRadioButton = viewModel.setFilterRadioButtonItems()
-    var selectedFilterRadioButton by remember { mutableStateOf(filterRadioButton[0]) }
-
+    val favorites: FavoritesViewModel = hiltViewModel()
+    val favoriteIds by favorites.ids.collectAsState()
+    val failed by favorites.failed.collectAsState()
     val state by viewModel.collectAsState()
-
-    viewModel.collectSideEffect { sideEffect ->
-        when (sideEffect) {
-            // 예: 뷰모델에서 postSideEffect(SideEffect.NavigateToDetail(id)) 를 호출했을 때
-            is ArtistContract.SideEffect.NavigateArtistDetail -> {
-                goArtistDetail(sideEffect.artistId)
-            }
-            is ArtistContract.SideEffect.NavigateHome -> {
-
-            }
-            is ArtistContract.SideEffect.ShowToast -> {
-
-            }
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colorResource(id = R.color.color_12))
-    ) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         CommonTopAppBar(
-            isActiveLeftBack = true,
-            onLeftBack = { onBackClick() },
-            isActiveLeftImage = true,
-            isActiveRightSearch = true,
-            onRightSearch = { goSearchScreen() },
-            isActiveRightNotification = true,
-            onRightNotification = { goNotificationScreen() },
+            isActiveLeftBack = true, onLeftBack = onBackClick,
+            isActiveCenterTextTitle = true, centerTextTitle = uiText("아티스트", "Artists"),
+            isActiveRightSearch = true, onRightSearch = goSearchScreen,
+            isActiveRightNotification = true, onRightNotification = goNotificationScreen
         )
+        if (failed) ArtistMessage(uiText("즐겨찾기를 확인하지 못했어요.", "Could not load favorites."), favorites::load)
+        ArtistList(state, { viewModel.getArtists() }, goArtistDetail, favoriteIds, favorites::toggle)
+    }
+}
 
-        // Title Section
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(colorResource(id = R.color.color_12))
-                .padding(16.dp)
-        ) {
-            Text(
-                text = "아티스트",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.Black
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "좋아하는 아티스트를 팔로우하세요",
-                fontSize = 14.sp,
-                color = Color.Gray
-            )
-        }
-
-        //   Filter Button
-        LazyRow(
-            modifier = Modifier
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = 8.dp
-                ),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(filterRadioButton) { item ->
-                ArtistRadioButtonItem(
-                    text = item.text,
-                    filterImage = item.image,
-                    isSelected = (item == selectedFilterRadioButton),
-                    onClick = {
-                        //  필터 필요함
-                        selectedFilterRadioButton = item
-                    }
-                )
-            }
-        }
-
-        if (state.isLoading) {
+@Composable
+internal fun ArtistList(
+    state: ArtistContract.ArtistState,
+    onRetry: () -> Unit,
+    onOpen: (String) -> Unit,
+    favoriteIds: Set<String>? = null,
+    onFavorite: (String) -> Unit = {}
+) {
+    var category by rememberSaveable { mutableStateOf<ArtistCategory?>(null) }
+    val visible = remember(state.artists, category) {
+        state.artists.filter { category == null || it.label?.category == category }
+    }
+    when {
+        state.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
-        } else {
-            // Artist Grid
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(colorResource(id = R.color.color_12)),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+        }
+        state.errorMessage != null -> ArtistMessage(state.errorMessage, onRetry)
+        else -> {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = ScreenPadding),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(
-                    state.artists
-                ) { artist ->
-                    ArtistItem(artist = artist){
-                        viewModel.goArtistDetailScreen(it)
+                items(listOf(null) + ArtistCategory.entries) { choice ->
+                    FilterChip(
+                        selected = choice == category,
+                        onClick = { category = choice },
+                        label = { Text(choice?.title ?: uiText("전체", "All")) }
+                    )
+                }
+            }
+            if (visible.isEmpty()) {
+                ArtistMessage(uiText("표시할 아티스트가 없어요.", "No matching artists."))
+            } else key(category) {
+                LazyColumn(
+                    contentPadding = PaddingValues(ScreenPadding),
+                    verticalArrangement = Arrangement.spacedBy(CardSpacing)
+                ) {
+                    items(visible, key = { it.id }) { artist ->
+                        ArtistItem(artist, onOpen, favoriteIds?.contains(artist.id), onFavorite)
                     }
                 }
             }
@@ -168,168 +105,50 @@ fun ArtistScreen(
 }
 
 @Composable
-fun ArtistRadioButtonItem(
-    text: String,           // 보여줄 텍스트
-    filterImage: Int?,
-    isSelected: Boolean,    // 선택 여부
-    onClick: () -> Unit     // 클릭 시 실행할 동작
+private fun ArtistItem(
+    artist: Artist, onOpen: (String) -> Unit,
+    favorite: Boolean?, onFavorite: (String) -> Unit
 ) {
-
-    Box(
-        modifier = Modifier
-            .background(
-                color = if (isSelected) colorResource(id = R.color.color_1) else colorResource(id = R.color.color_2),
-                shape = RoundedCornerShape(100.dp)
-            )
-            .clickable { onClick() }
+    Surface(
+        onClick = { onOpen(artist.id) },
+        shape = FeedCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainer
     ) {
-        Row (
-            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp, start = 12.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ){
-            if (filterImage != null){
-                Image(
-                    painter = painterResource(id = filterImage),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = ColorFilter.tint(if (isSelected) Color.White else colorResource(R.color.color_3))
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Text(
-                color = if (isSelected) Color.White else colorResource(R.color.color_3),
-                text = text,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
-}
-
-@Composable
-fun ArtistItem(
-    artist: Artist,
-    goArtistDetail:(String) -> Unit
-) {
-    var isFavorite by remember { mutableStateOf(false) }
-
-    Column(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.75f)
-                .clip(RoundedCornerShape(12.dp))
-                .clickable { goArtistDetail(artist.id) }
-        ) {
-            // Artist Image
-            AsyncImage(
-                model = artist.profileImageUrl,
-                contentDescription = artist.name,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
-
-            // Ranking Badge
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp)
-                    .size(32.dp)
-                    .background(
-                        color = colorResource(id = R.color.color_1),
-                        shape = CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                // TODO:
-                Text(
-                    text = "#${artist.name//ranking
-                    }",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Artist Name
-        Text(
-            text = artist.name,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color.Black,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // TODO: Artist Description
-        Text(
-            text = artist.name//description
-            ,
-            fontSize = 12.sp,
-            color = Color.Gray,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // TODO: Followers and Like
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(CardSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.icon_person),
-                    contentDescription = null,
-                    tint = Color.Gray,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = formatFollowers(100000//followers
-                    ),
-                    fontSize = 12.sp,
-                    color = Color.Gray
-                )
+            ProfileAvatar(artist.profileImageUrl, artist.name, Modifier.size(52.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ArtistNames(artist.name, artist.englishName, artist.label)
+                artist.agency?.takeIf(String::isNotBlank)?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall)
+                }
             }
-
-            IconButton(
-                onClick = { isFavorite = !isFavorite },
-                modifier = Modifier.size(24.dp)
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = "좋아요",
-                    tint = if (isFavorite) colorResource(id = R.color.color_1) else Color.Gray,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            if (favorite != null) FavoriteButton(favorite) { onFavorite(artist.id) }
         }
     }
 }
 
-fun formatFollowers(followers: Int): String {
-    return when {
-        followers >= 1000000 -> "${followers / 100000 / 10.0}M"
-        followers >= 1000 -> "${followers / 1000}K"
-        else -> followers.toString()
+@Composable
+internal fun ArtistNames(name: String, englishName: String?, label: ArtistLabel?) {
+    Text(name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.onSurface)
+    val subtitle = listOfNotNull(label?.koreanName, englishName, label?.category?.title)
+        .filter { it.isNotBlank() && !it.equals(name, ignoreCase = true) }.distinct().joinToString(" · ")
+    if (subtitle.isNotEmpty()) {
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
-// Preview
-@androidx.compose.ui.tooling.preview.Preview(showBackground = true)
 @Composable
-fun ArtistScreenPreview() {
-    ArtistScreen(){}
+internal fun ArtistMessage(message: String, onRetry: (() -> Unit)? = null) {
+    Column(
+        Modifier.fillMaxWidth().padding(ScreenPadding),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onRetry != null) TextButton(onClick = onRetry) { Text(uiText("다시 시도", "Retry")) }
+    }
 }

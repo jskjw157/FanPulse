@@ -1,7 +1,10 @@
 package com.aos.fanpulse.di
 
+import android.os.Build
+import com.aos.fanpulse.MainNetwork
 import com.aos.fanpulse.data.BuildConfig
-import com.aos.fanpulse.data.BuildConfig.BASE_URL
+import com.aos.fanpulse.data.remote.LocalLoginGuard
+import com.aos.fanpulse.data.remote.apiservice.AppleMusicService
 import com.aos.fanpulse.data.remote.apiservice.ArtistChannelsApiService
 import com.aos.fanpulse.data.remote.apiservice.ArtistsApiService
 import com.aos.fanpulse.data.remote.AuthenticationInterceptor
@@ -13,18 +16,17 @@ import com.aos.fanpulse.data.remote.apiservice.SearchApiService
 import com.aos.fanpulse.data.remote.apiservice.StreamingEventsApiService
 import com.aos.fanpulse.data.remote.TokenAuthenticator
 import com.aos.fanpulse.data.remote.apiservice.UserProfileApiService
+import com.aos.fanpulse.data.remote.apiservice.WikipediaService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import okhttp3.CookieJar
-import okhttp3.JavaNetCookieJar
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
-import java.net.CookieManager
-import java.net.CookiePolicy
+import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -32,33 +34,33 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object NetworkModule {
 
-//    private const val BASE_URL = ""
-
-    // 브라우저의 쿠키 보관함 역할을 합니다.
     @Provides
     @Singleton
-    fun provideCookieJar(): CookieJar {
-        return JavaNetCookieJar(CookieManager().apply {
-            setCookiePolicy(CookiePolicy.ACCEPT_ALL)
-        })
-    }
+    // Only the tokens committed after Firebase sign-in may authenticate requests.
+    fun provideCookieJar(): CookieJar = CookieJar.NO_COOKIES
 
-    //  OkHttpClient 설정 (인터셉터 주입)
     @Provides
     @Singleton
+    @MainNetwork
     fun provideOkHttpClient(
         cookieJar: CookieJar,
         tokenAuthenticator: TokenAuthenticator,
         authInterceptor: AuthenticationInterceptor
     ): OkHttpClient {
-        return OkHttpClient.Builder()
-            .cookieJar(cookieJar)                                               // withCredentials: true 역할을 수행
+        val builder = OkHttpClient.Builder()
+            .cookieJar(cookieJar)
+        if (BuildConfig.BUILD_TYPE == "debug") {
+            builder.proxy(Proxy.NO_PROXY).followRedirects(false)
+            // Keep the anonymous check independent of the session and token refresh logic.
+            builder.addInterceptor(LocalLoginGuard(builder.build()))
+        }
+        return builder
             .addInterceptor(authInterceptor)
-            .authenticator(tokenAuthenticator)                                  // 401 에러(자동 갱신) 처리
+            .authenticator(tokenAuthenticator)
             .apply {
                 if (BuildConfig.DEBUG) {
                     addInterceptor(HttpLoggingInterceptor().apply {
-                        level = HttpLoggingInterceptor.Level.BODY
+                        level = HttpLoggingInterceptor.Level.BASIC
                     })
                 }
             }
@@ -69,67 +71,106 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
+    @MainNetwork
+    fun provideRetrofit(
+        @MainNetwork okHttpClient: OkHttpClient
+    ): Retrofit {
         return Retrofit.Builder()
-            .baseUrl(BASE_URL)
+            .baseUrl(apiBaseUrl(Build.HARDWARE))
             .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())     // JSON 변환기
+            .addConverterFactory(GsonConverterFactory.create())
             .build()
     }
 
-    //      ApiService     //
-    //  키오스크
+    internal fun apiBaseUrl(hardware: String?): String =
+        if (BuildConfig.EMULATOR_BASE_URL.isNotEmpty() && (hardware == "ranchu" || hardware == "goldfish")) {
+            BuildConfig.EMULATOR_BASE_URL
+        } else {
+            BuildConfig.BASE_URL
+        }
+
     @Provides
     @Singleton
-    fun provideAuthenticationApiService(retrofit: Retrofit): AuthenticationApiService {
+    fun provideWikipediaService(): WikipediaService {
+        // Public requests must never use the FanPulse authentication client.
+        val client = OkHttpClient.Builder()
+            .callTimeout(5, TimeUnit.SECONDS)
+            .followRedirects(false)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl("https://ko.wikipedia.org/api/rest_v1/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(WikipediaService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideAppleMusicService(): AppleMusicService {
+        // Keep FanPulse authentication and refresh interceptors off public feed requests.
+        val client = OkHttpClient.Builder()
+            .callTimeout(15, TimeUnit.SECONDS)
+            .build()
+        return Retrofit.Builder()
+            .baseUrl("https://rss.marketingtools.apple.com/")
+            .client(client)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(AppleMusicService::class.java)
+    }
+
+    @Provides
+    @Singleton
+    fun provideAuthenticationApiService(@MainNetwork retrofit: Retrofit): AuthenticationApiService {
         return retrofit.create(AuthenticationApiService::class.java)
     }
 
     @Provides
     @Singleton
-    fun provideArtistsApiService(retrofit: Retrofit): ArtistsApiService {
+    fun provideArtistsApiService(@MainNetwork retrofit: Retrofit): ArtistsApiService {
         return retrofit.create(ArtistsApiService::class.java)
     }
 
     @Provides
     @Singleton
-    fun provideArtistChannelsApiService(retrofit: Retrofit): ArtistChannelsApiService {
+    fun provideArtistChannelsApiService(@MainNetwork retrofit: Retrofit): ArtistChannelsApiService {
         return retrofit.create(ArtistChannelsApiService::class.java)
     }
 
     @Provides
     @Singleton
-    fun provideChartsApiService(retrofit: Retrofit): ChartsApiService {
+    fun provideChartsApiService(@MainNetwork retrofit: Retrofit): ChartsApiService {
         return retrofit.create(ChartsApiService::class.java)
     }
 
     @Provides
     @Singleton
-    fun provideCommentsApiService(retrofit: Retrofit): CommentsApiService {
+    fun provideCommentsApiService(@MainNetwork retrofit: Retrofit): CommentsApiService {
         return retrofit.create(CommentsApiService::class.java)
     }
 
     @Provides
     @Singleton
-    fun provideNewsApiService(retrofit: Retrofit): NewsApiService {
+    fun provideNewsApiService(@MainNetwork retrofit: Retrofit): NewsApiService {
         return retrofit.create(NewsApiService::class.java)
     }
 
     @Provides
     @Singleton
-    fun provideSearchApiService(retrofit: Retrofit): SearchApiService {
+    fun provideSearchApiService(@MainNetwork retrofit: Retrofit): SearchApiService {
         return retrofit.create(SearchApiService::class.java)
     }
 
     @Provides
     @Singleton
-    fun provideStreamingEventsApiService(retrofit: Retrofit): StreamingEventsApiService {
+    fun provideStreamingEventsApiService(@MainNetwork retrofit: Retrofit): StreamingEventsApiService {
         return retrofit.create(StreamingEventsApiService::class.java)
     }
 
     @Provides
     @Singleton
-    fun provideUserProfileApiService(retrofit: Retrofit): UserProfileApiService {
+    fun provideUserProfileApiService(@MainNetwork retrofit: Retrofit): UserProfileApiService {
         return retrofit.create(UserProfileApiService::class.java)
     }
 }

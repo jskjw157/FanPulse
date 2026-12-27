@@ -7,6 +7,7 @@ plugins {
     id("com.google.protobuf") version "0.9.6"
     id("com.google.devtools.ksp")
     id("dagger.hilt.android.plugin")
+    id("androidx.room") version "2.8.4"
 }
 
 val localProperties = Properties()
@@ -25,13 +26,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
 
-        val webClientId = localProperties.getProperty("GOOGLE_WEB_CLIENT_ID") ?: ""
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$webClientId\"")
+        val youTubeApiKey = localProperties.getProperty("YOUTUBE_API_KEY") ?: ""
+        buildConfigField("String", "YOUTUBE_API_KEY", "\"$youTubeApiKey\"")
+        buildConfigField("String", "YOUTUBE_URL", "\"https://www.googleapis.com/youtube/v3/\"")
+        buildConfigField("String", "USER_DATA_FILE", "\"user_data.pb\"")
+        buildConfigField("String", "EMULATOR_BASE_URL", "\"\"")
     }
 
     buildTypes {
         debug {
-            buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:8080/api/v1/\"")
+            // Physical devices use adb reverse. Android Studio emulators can reach the Mac directly.
+            buildConfigField("String", "BASE_URL", "\"http://127.0.0.1:8080/api/v1/\"")
+            buildConfigField("String", "EMULATOR_BASE_URL", "\"http://10.0.2.2:8080/api/v1/\"")
+            buildConfigField("String", "USER_DATA_FILE", "\"user_data_debug.pb\"")
+        }
+        create("staging") {
+            buildConfigField("String", "BASE_URL", "\"https://fanpulse-web.fanpulse-stage.workers.dev/api/v1/\"")
+            // Do not reuse FanPulse API tokens when switching builds on the same device.
+            buildConfigField("String", "USER_DATA_FILE", "\"user_data_staging.pb\"")
         }
         release {
             buildConfigField("String", "BASE_URL", "\"https://api.fanpulse.com/api/v1/\"")
@@ -61,6 +73,8 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
+    implementation(libs.androidx.room.common.jvm)
+    implementation(libs.androidx.room.ktx)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -80,7 +94,6 @@ dependencies {
 
     // 네트워크 (Retrofit & OkHttp)
     implementation(libs.okhttp)
-    implementation(libs.okhttp.urlconnection)
     implementation(libs.retrofit)
     implementation(libs.converter.gson)
     implementation(libs.logging.interceptor)
@@ -90,6 +103,9 @@ dependencies {
     // Firebase (데이터 수집/분석 로직을 Data 모듈에서 처리할 경우)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.storage)
+    implementation(libs.firebase.auth)
 
     //  hilt 공통 사항
     implementation(libs.hilt.android)
@@ -102,11 +118,19 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+
+    //  Room
+    ksp(libs.androidx.room.compiler)
+
+}
+
+room {
+    schemaDirectory("$projectDir/schemas")
 }
 
 protobuf {
     protoc {
-        artifact = "com.google.protobuf:protoc:4.32.1"
+        artifact = "com.google.protobuf:protoc:4.26.1"
     }
     generateProtoTasks {
         all().forEach { task ->

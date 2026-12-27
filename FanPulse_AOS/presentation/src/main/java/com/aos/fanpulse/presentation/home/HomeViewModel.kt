@@ -2,13 +2,15 @@ package com.aos.fanpulse.presentation.home
 
 import androidx.annotation.DrawableRes
 import androidx.lifecycle.ViewModel
+import com.aos.fanpulse.domain.usecase.GetCurrentUserIdUseCase
+import com.aos.fanpulse.domain.usecase.GetKoreaTopTracksUseCase
 import com.aos.fanpulse.domain.usecase.GetNewsLatestUseCase
+import com.aos.fanpulse.domain.usecase.GetPostsUseCase
 import com.aos.fanpulse.domain.usecase.GetScheduledEventsUseCase
 import com.aos.fanpulse.domain.usecase.GetStreamingEventsUseCase
-import com.aos.fanpulse.presentation.BuildConfig
 import com.aos.fanpulse.presentation.R
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 import org.orbitmvi.orbit.Container
 import org.orbitmvi.orbit.ContainerHost
@@ -17,9 +19,12 @@ import javax.inject.Inject
 
 @HiltViewModel
 class HomeViewModel@Inject constructor(
+    private val getUserIdUseCase: GetCurrentUserIdUseCase,
     private val getScheduledEventsUseCase: GetScheduledEventsUseCase,
     private val getStreamingEventsUseCase: GetStreamingEventsUseCase,
     private val getNewsLatestUseCase: GetNewsLatestUseCase,
+    private val getPostsUseCase: GetPostsUseCase,
+    private val getKoreaTopTracksUseCase: GetKoreaTopTracksUseCase,
 ): ContainerHost<HomeContract.HomeState, HomeContract.SideEffect>, ViewModel() {
 
     data class MenuItem(
@@ -32,14 +37,10 @@ class HomeViewModel@Inject constructor(
         MenuItem("artist", "아티스트", R.drawable.icon_menu_item_artist),
         MenuItem("chart", "차트", R.drawable.icon_menu_item_chart),
         MenuItem("news", "뉴스", R.drawable.icon_menu_item_news),
-//        MenuItem("concert", "콘서트", R.drawable.icon_menu_item_concert),
-//        MenuItem("tickets", "티켓", R.drawable.icon_menu_item_tickets),
-//        MenuItem("membership", "멤버십", R.drawable.icon_menu_item_membership),
-//        MenuItem("ads", "리워드", R.drawable.icon_menu_item_ads),
         MenuItem("favorites", "즐겨찾기", R.drawable.icon_menu_item_favorites),
         MenuItem("saved", "저장됨", R.drawable.icon_menu_item_saved),
-//        MenuItem("settings", "설정", R.drawable.icon_menu_item_settings),
-//        MenuItem("customer_service", "고객센터", R.drawable.icon_menu_item_customer_service),
+        MenuItem("settings", "설정", R.drawable.icon_menu_item_settings),
+        MenuItem("customer_service", "고객센터", R.drawable.icon_menu_item_customer_service),
     )
 
     override val container: Container<HomeContract.HomeState, HomeContract.SideEffect> =
@@ -50,70 +51,70 @@ class HomeViewModel@Inject constructor(
         }
 
     fun getHomeItems() = intent {
-        reduce {
-            state.copy(
-                isLoading = true,
-                errorMessage = null
-            )
-        }
+        if (state.isLoading) return@intent
+        reduce { state.copy(isLoading = true, errorMessage = null, chartUnavailable = false) }
 
-        try {
-            coroutineScope {
-                val streamEventsDeferred = async { getStreamingEventsUseCase.invoke() }
-                val scheduledEventsDeferred = async { getScheduledEventsUseCase.invoke() }
-                val latestNewsDeferred = async { getNewsLatestUseCase.invoke(3) }
-
-                val streamResult = streamEventsDeferred.await()
-                val scheduledResult = scheduledEventsDeferred.await()
-                val newsResult = latestNewsDeferred.await()
-
-                if (streamResult.isSuccess && scheduledResult.isSuccess && newsResult.isSuccess) {
-                    reduce {
-                        state.copy(
-                            isLoading = false,
-                            streamingEventItem = streamResult.getOrNull()?.data?.items ?: emptyList(),
-                            scheduledItem = scheduledResult.getOrNull()?.content ?: emptyList(),
-                            newsItem = newsResult.getOrNull()?.data ?: emptyList()
-                        )
-                    }
-                } else {
-                    handleErrorState("홈 화면 데이터를 불러오지 못했습니다.")
+        // A slow or unavailable provider must not hold back the other sections.
+        coroutineScope {
+            launch {
+                val news = getNewsLatestUseCase(3).getOrNull()?.data
+                reduce {
+                    state.copy(
+                        newsItem = news ?: state.newsItem,
+                        errorMessage = if (news == null) PARTIAL_ERROR else state.errorMessage
+                    )
                 }
             }
-        } catch (e: Exception) {
-//            Log.e("HomeViewModel", "API Exception", e)
-            handleErrorState("네트워크 연결 상태를 확인해주세요.")
+            launch {
+                val streams = getStreamingEventsUseCase().getOrNull()?.data?.items
+                reduce {
+                    state.copy(
+                        streamingEventItem = streams ?: state.streamingEventItem,
+                        errorMessage = if (streams == null) PARTIAL_ERROR else state.errorMessage
+                    )
+                }
+            }
+            launch {
+                val scheduled = getScheduledEventsUseCase().getOrNull()?.content
+                reduce { state.copy(scheduledItem = scheduled ?: state.scheduledItem) }
+            }
+            launch {
+                val chart = getKoreaTopTracksUseCase(limit = 5).getOrNull()
+                reduce {
+                    state.copy(
+                        chartTracks = chart ?: state.chartTracks,
+                        chartUnavailable = chart == null
+                    )
+                }
+            }
+            refreshPosts().join()
+        }
+        reduce { state.copy(isLoading = false) }
+    }
+
+    fun refreshPosts() = intent {
+        val uid = getUserIdUseCase()
+        if (uid.isNullOrBlank()) {
+            reduce { state.copy(posts = emptyList()) }
+            return@intent
+        }
+        val posts = getPostsUseCase(null, uid).getOrNull()
+        if (uid != getUserIdUseCase()) return@intent
+        reduce {
+            state.copy(
+                posts = posts ?: state.posts,
+                errorMessage = if (posts == null) PARTIAL_ERROR else state.errorMessage
+            )
         }
     }
 
-    private fun handleErrorState(message: String) = intent {
-        if (BuildConfig.DEBUG) {
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    errorMessage = "[Debug] $message",
-//                    streamingEventItem = streamingEventDummyList,
-//                    scheduledItem = streamingEventSimpleDummyList,
-//                    newsItem = newsDetailDummyList
-                )
-            }
-        } else {
-            reduce {
-                state.copy(
-                    isLoading = false,
-                    errorMessage = message,
-                    streamingEventItem = emptyList(),
-                    scheduledItem = emptyList(),
-                    newsItem = emptyList()
-                )
-            }
-        }
+    private companion object {
+        const val PARTIAL_ERROR = "일부 소식을 불러오지 못했습니다. 아래로 당겨 다시 시도해 주세요."
     }
 
     /**
     * 화면 이동
     * */
-    // 1. 단순 화면 이동 (인자 없음)
     fun goSearchScreen() = intent {
         postSideEffect(HomeContract.SideEffect.NavigateSearch)
     }
@@ -124,6 +125,14 @@ class HomeViewModel@Inject constructor(
 
     fun goArtistScreen() = intent {
         postSideEffect(HomeContract.SideEffect.NavigateArtist)
+    }
+
+    fun goCommunityScreen() = intent {
+        postSideEffect(HomeContract.SideEffect.NavigateCommunity)
+    }
+
+    fun goCommunityDetailScreen(postId: String) = intent {
+        postSideEffect(HomeContract.SideEffect.NavigateCommunityDetail(postId))
     }
 
     fun goChartScreen() = intent {

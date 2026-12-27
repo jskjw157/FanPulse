@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.aos.fanpulse.presentation.common.CommonTopAppBar
 
 // Data Classes for Tickets Detail
 data class TicketsDetail(
@@ -58,28 +59,11 @@ fun TicketsDetailDialog(
             Column(
                 modifier = Modifier.fillMaxSize()
             ) {
-                // Header
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "예매 상세",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
-                    )
-
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Close"
-                        )
-                    }
-                }
+                CommonTopAppBar(
+                    isActiveLeftTextTitle = true, leftTextTitle = "예매 상세",
+                    isActiveRightClose = true, onRightClose = onDismiss,
+                    applyTopInset = false
+                )
 
                 // Scrollable Content
                 Column(
